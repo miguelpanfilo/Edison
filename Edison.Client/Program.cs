@@ -1,3 +1,9 @@
-﻿// See https://aka.ms/new-console-template for more information
+namespace Edison.Client;
 
-Console.WriteLine("Hello, World!");
+internal class Program
+{
+    static void Main(string[] args)
+    {
+        new UI.MainMenu().Show();
+    }
+}
