@@ -1,3 +1,6 @@
-﻿// See https://aka.ms/new-console-template for more information
+using Edison.Server.Network;
 
-Console.WriteLine("Hello, World!");
+const int Port = 5000;
+
+ServidorTcp server = new ServidorTcp();
+server.Start(Port);

@@ -1,0 +1,36 @@
+using System.Net;
+using System.Net.Sockets;
+using Edison.Common.Network;
+using Edison.Common.Protocol;
+
+namespace Edison.Client.Network;
+
+public class ClienteTcp
+{
+    private Socket? _socket;
+    private FrameWriter? _writer;
+    private FrameReader? _reader;
+
+    public void Connect(string ip, int port)
+    {
+        _socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        IPEndPoint endpoint = new IPEndPoint(IPAddress.Parse(ip), port);
+        _socket.Connect(endpoint);
+
+        NetworkHelper network = new NetworkHelper(_socket);
+        _writer = new FrameWriter(network);
+        _reader = new FrameReader(network);
+    }
+
+    public Message SendAndReceive(Message request)
+    {
+        _writer!.Write(request);
+        return _reader!.Read();
+    }
+
+    public void Disconnect()
+    {
+        _socket?.Shutdown(SocketShutdown.Both);
+        _socket?.Close();
+    }
+}
