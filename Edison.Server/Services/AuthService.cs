@@ -8,6 +8,7 @@ namespace Edison.Server.Services;
 public class AuthService : IAuthService
 {
     private readonly IUserRepository _userRepository;
+    private readonly object _lock = new();
 
     public AuthService(IUserRepository userRepository)
     {
@@ -16,10 +17,13 @@ public class AuthService : IAuthService
 
     public StatusCode Register(string username, string password)
     {
-        if (_userRepository.Exists(username))
-            return StatusCode.UserAlreadyExists;
+        lock (_lock)
+        {
+            if (_userRepository.Exists(username))
+                return StatusCode.UserAlreadyExists;
 
-        _userRepository.Add(new UserDto { Username = username, Password = password });
-        return StatusCode.Ok;
+            _userRepository.Add(new UserDto { Username = username, Password = password });
+            return StatusCode.Ok;
+        }
     }
 }

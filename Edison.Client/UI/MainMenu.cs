@@ -1,8 +1,15 @@
+using Edison.Client.Network;
+
 namespace Edison.Client.UI;
 
 public class MainMenu
 {
-    private readonly AuthMenu _authMenu = new();
+    private readonly AuthMenu _authMenu;
+
+    public MainMenu(ClienteTcp client)
+    {
+        _authMenu = new AuthMenu(client);
+    }
 
     public void Show()
     {
@@ -19,7 +26,7 @@ public class MainMenu
                 case "1": _authMenu.ShowRegister(); break;
                 case "2": _authMenu.ShowLogin(); break;
                 case "0": return;
-                default: Console.WriteLine("Opción inválida."); break;
+                default:  Console.WriteLine("Opción inválida."); break;
             }
         }
     }

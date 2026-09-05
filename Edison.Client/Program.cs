@@ -1,20 +1,10 @@
 using Edison.Client.Network;
-using Edison.Common.Protocol;
+using Edison.Client.UI;
 
 ClienteTcp client = new ClienteTcp();
-
 client.Connect("127.0.0.1", 5000);
-Console.WriteLine("Connected to server.");
 
-Message request = new Message
-{
-    Header = "REQ",
-    Cmd    = CommandCode.Login,
-    Data   = string.Empty
-};
-
-Message response = client.SendAndReceive(request);
-Console.WriteLine($"Response: {response.Header} | CMD: {response.Cmd} | Data: {response.Data}");
+MainMenu menu = new MainMenu(client);
+menu.Show();
 
 client.Disconnect();
-Console.WriteLine("Disconnected.");
