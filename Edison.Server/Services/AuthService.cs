@@ -26,4 +26,21 @@ public class AuthService : IAuthService
             return StatusCode.Ok;
         }
     }
+
+    public StatusCode Login(string username, string password)
+    {
+        lock (_lock)
+        {
+            var user = _userRepository.GetByUsername(username);
+            if (user == null || user.Password != password)
+                return StatusCode.InvalidCredentials;
+
+            return StatusCode.Ok;
+        }
+    }
+
+    public StatusCode Logout(string username)
+    {
+        return StatusCode.Ok;
+    }
 }
