@@ -10,6 +10,7 @@ public class ClientHandler
     private readonly Socket _socket;
     private readonly int _clientId;
     private readonly IAuthService _authService;
+    private string? _authenticatedUsername;
 
     public ClientHandler(Socket socket, int clientId, IAuthService authService)
     {
@@ -36,6 +37,8 @@ public class ClientHandler
                 Message response = request.Cmd switch
                 {
                     CommandCode.RegisterUser => HandleRegister(request),
+                    CommandCode.Login => HandleLogin(request),
+                    CommandCode.Logout => HandleLogout(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
 
@@ -45,10 +48,39 @@ public class ClientHandler
             {
                 connected = false;
             }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Cliente #{_clientId} error inesperado: {ex.GetType().Name} — {ex.Message}");
+                connected = false;
+            }
         }
 
         Console.WriteLine($"Cliente #{_clientId} desconectado.");
         network.Disconnect();
+    }
+
+    private Message HandleLogin(Message request)
+    {
+        StringReader sr = new StringReader(request.Data);
+        string username = FieldDecoder.DecodeText(sr);
+        string password = FieldDecoder.DecodeText(sr);
+
+        StatusCode status = _authService.Login(username, password);
+        if (status == StatusCode.Ok)
+            _authenticatedUsername = username;
+
+        Console.WriteLine($"Login de '{username}'. Estado: {DescribeStatus(status)}");
+        return BuildResponse(CommandCode.Login, status);
+    }
+
+    private Message HandleLogout(Message request)
+    {
+        string username = _authenticatedUsername ?? "desconocido";
+        StatusCode status = _authService.Logout(username);
+        _authenticatedUsername = null;
+
+        Console.WriteLine($"Logout de '{username}'. Estado: {DescribeStatus(status)}");
+        return BuildResponse(CommandCode.Logout, status);
     }
 
     private Message HandleRegister(Message request)
