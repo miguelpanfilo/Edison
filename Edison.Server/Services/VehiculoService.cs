@@ -19,12 +19,10 @@ public class VehiculoService : IVehiculoService
         if (string.IsNullOrWhiteSpace(vehiculo.NombreModelo) || vehiculo.Precio <= 0 || vehiculo.Stock < 0)
             return StatusCode.InvalidData;
 
-        // Estos campos son responsabilidad del servidor, no se confía en lo que mande el cliente.
         vehiculo.UsuarioCreador = usuarioCreador;
         vehiculo.UnidadesReservadas = 0;
         vehiculo.RutaImagen = null;
 
-        // La unicidad del nombre la garantiza el repositorio de forma atómica; acá no hace falta lock.
         return _vehiculoRepository.TryAdd(vehiculo)
             ? StatusCode.Ok
             : StatusCode.VehicleAlreadyExists;

@@ -4,10 +4,6 @@ using Edison.Common.Protocol;
 
 namespace Edison.Client.Services;
 
-/// <summary>
-/// Orquesta los comandos de vehículo del lado del cliente. La UI no arma tramas ni conoce
-/// la secuencia de comandos; solo entrega datos y recibe códigos de estado.
-/// </summary>
 public class VehiculoClientService
 {
     private readonly ClienteTcp _client;
@@ -17,10 +13,6 @@ public class VehiculoClientService
         _client = client;
     }
 
-    /// <summary>
-    /// Da de alta el modelo (comando 10) y, si se indicó una imagen, la sube a continuación (comando 15).
-    /// La imagen es opcional: si el alta sale bien pero la imagen falla, el modelo queda creado igual.
-    /// </summary>
     public ResultadoAlta Alta(VehiculoDto vehiculo, string? rutaImagen)
     {
         Message response = _client.SendAndReceive(new Message
@@ -42,8 +34,6 @@ public class VehiculoClientService
     {
         FileInfo archivo = new FileInfo(rutaImagen);
 
-        // Trama con los metadatos y, sin esperar respuesta, el cuerpo binario por bloques.
-        // El servidor responde una sola vez, después de consumir todos los bytes.
         _client.Send(new Message
         {
             Header = "REQ",

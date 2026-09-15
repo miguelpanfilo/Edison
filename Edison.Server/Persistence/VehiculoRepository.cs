@@ -10,8 +10,6 @@ public class VehiculoRepository : IVehiculoRepository
 
     public bool TryAdd(VehiculoDto vehiculo)
     {
-        // Verificar y agregar bajo el mismo lock: si fueran dos llamadas separadas (Exists + Add),
-        // dos hilos podrían pasar la verificación a la vez y romper la unicidad del nombre.
         lock (_lock)
         {
             if (_vehiculos.ContainsKey(vehiculo.NombreModelo))
@@ -40,7 +38,6 @@ public class VehiculoRepository : IVehiculoRepository
             return _vehiculos.TryGetValue(nombreModelo, out var vehiculo) ? Copiar(vehiculo) : null;
     }
 
-    // Se guardan y devuelven copias para que ningún hilo modifique el objeto compartido fuera del lock.
     private static VehiculoDto Copiar(VehiculoDto original)
     {
         return new VehiculoDto

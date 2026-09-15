@@ -39,8 +39,6 @@ public class ClienteTcp
         return _reader!.Read();
     }
 
-    // Envía bytes crudos por fuera del framing, a continuación de la última trama.
-    // Se usa para el cuerpo de una imagen: el largo ya viajó en la trama anterior.
     public void SendStream(Stream origen, long largoTotal)
     {
         FileTransfer.Send(_network!, origen, largoTotal);

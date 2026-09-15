@@ -18,7 +18,6 @@ public class NetworkHelper
         return buffer;
     }
 
-    // Llena los primeros `length` bytes de `buffer`, reintentando hasta completarlos.
     public void Receive(byte[] buffer, int length)
     {
         int offset = 0;
@@ -38,7 +37,6 @@ public class NetworkHelper
         Send(buffer, buffer.Length);
     }
 
-    // Envía los primeros `length` bytes de `buffer`, reintentando hasta completarlos.
     public void Send(byte[] buffer, int length)
     {
         int offset = 0;

@@ -3,7 +3,7 @@ using Edison.Common.Models;
 using Edison.Common.Network;
 using Edison.Common.Protocol;
 using Edison.Server.Services.Interfaces;
-using Edison.Server.Storage;
+using Edison.Server.Storage.Interfaces;
 
 namespace Edison.Server.Network;
 
@@ -128,9 +128,8 @@ public class ClientHandler
 
     private Message HandleUploadImage(Message request)
     {
-        // El cliente envía la trama y, sin esperar respuesta, los bytes de la imagen.
-        // Pase lo que pase con la validación, hay que consumir esos bytes para que el
-        // stream quede alineado con la próxima trama.
+        // El cliente ya mandó los bytes de la imagen detrás de la trama: aunque se rechace,
+        // hay que consumirlos para que el stream quede alineado con la próxima trama.
         VehiculoCodec.SubidaImagen subida;
         try
         {
@@ -152,8 +151,6 @@ public class ClientHandler
             return BuildResponse(CommandCode.UploadImage, status);
         }
 
-        // Si el cliente se cae a mitad del envío, FileTransfer.Receive tira SocketException,
-        // ImagenStorage borra el archivo parcial y el loop principal cierra la conexión.
         string? ruta = _imagenStorage.GuardarImagen(
             subida.NombreModelo,
             subida.Extension,
@@ -161,7 +158,6 @@ public class ClientHandler
 
         if (ruta == null)
         {
-            // Todavía no se leyó ningún byte del cuerpo: se descarta y se le avisa al cliente.
             FileTransfer.Discard(_network!, subida.TamanoEnBytes);
             return BuildResponse(CommandCode.UploadImage, StatusCode.InternalError);
         }

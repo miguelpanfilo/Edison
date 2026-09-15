@@ -2,18 +2,11 @@ using Edison.Common.Models;
 
 namespace Edison.Common.Protocol;
 
-/// <summary>
-/// Define el orden y la codificación de los campos de vehículo que viajan en la trama.
-/// Es el único lugar donde cliente y servidor acuerdan ese formato.
-/// </summary>
 public static class VehiculoCodec
 {
     private const int PrecioWidth = 10;
     private const int StockWidth = 5;
 
-    // Comando 10 (AddVehicle) - REQ:
-    //   Text(NombreModelo) · Text(Descripcion) · Int(Precio) · Date(FechaEntregaPrometida) · Int(Stock)
-    // UnidadesReservadas, RutaImagen y UsuarioCreador los define el servidor, no viajan.
     public static string EncodeAlta(VehiculoDto vehiculo)
     {
         return FieldEncoder.EncodeText(vehiculo.NombreModelo)
@@ -35,9 +28,6 @@ public static class VehiculoCodec
         };
     }
 
-    // Comando 15 (UploadImage) - REQ:
-    //   Text(NombreModelo) · Text(Extension) · Long(TamanoEnBytes)
-    // Inmediatamente después de la trama el cliente envía TamanoEnBytes bytes crudos.
     public static string EncodeSubidaImagen(string nombreModelo, string extension, long tamanoEnBytes)
     {
         return FieldEncoder.EncodeText(nombreModelo)
