@@ -10,14 +10,24 @@ public class ImagenStorage : IImagenStorage
         Directory.CreateDirectory(_carpeta);
     }
 
-    public string GuardarImagen(string nombreModelo, string extension, Action<Stream> escribirContenido)
+    public string? GuardarImagen(string nombreModelo, string extension, Action<Stream> escribirContenido)
     {
         string ruta = Path.Combine(_carpeta, NombreDeArchivo(nombreModelo, extension));
 
+        FileStream archivo;
         try
         {
-            // El using garantiza Dispose -> Flush: el archivo queda realmente en disco al salir del bloque.
-            using (FileStream archivo = new FileStream(ruta, FileMode.Create, FileAccess.Write))
+            archivo = new FileStream(ruta, FileMode.Create, FileAccess.Write);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"No se pudo crear '{ruta}': {ex.Message}");
+            return null;
+        }
+
+        try
+        {
+            using (archivo)
             {
                 escribirContenido(archivo);
             }
@@ -27,19 +37,25 @@ public class ImagenStorage : IImagenStorage
         catch
         {
             // Si el cliente se desconectó a mitad del envío, no dejar una imagen corrupta en la carpeta.
+            Console.WriteLine($"Imagen '{ruta}' incompleta, se elimina.");
             EliminarSiExiste(ruta);
             throw;
         }
     }
 
+    // El nombre y la extensión vienen del cliente: se limpian para que el archivo quede dentro de la carpeta.
     private static string NombreDeArchivo(string nombreModelo, string extension)
     {
-        string nombreSeguro = nombreModelo;
-        foreach (char invalido in Path.GetInvalidFileNameChars())
-            nombreSeguro = nombreSeguro.Replace(invalido, '_');
-
         string ext = extension.StartsWith('.') ? extension : "." + extension;
-        return nombreSeguro + ext.ToLowerInvariant();
+        return Sanear(nombreModelo) + Sanear(ext).ToLowerInvariant();
+    }
+
+    private static string Sanear(string valor)
+    {
+        foreach (char invalido in Path.GetInvalidFileNameChars())
+            valor = valor.Replace(invalido, '_');
+
+        return valor.Replace('/', '_').Replace('\\', '_');
     }
 
     private static void EliminarSiExiste(string ruta)

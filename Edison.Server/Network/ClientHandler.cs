@@ -138,8 +138,7 @@ public class ClientHandler
         }
         catch (FormatException)
         {
-            // No se puede saber cuántos bytes vienen: la conexión ya no es confiable.
-            throw new SocketException();
+            throw new InvalidDataException("Trama de subida de imagen malformada: no se puede saber cuántos bytes siguen, se cierra la conexión.");
         }
 
         StatusCode status = EstaAutenticado()
@@ -155,10 +154,17 @@ public class ClientHandler
 
         // Si el cliente se cae a mitad del envío, FileTransfer.Receive tira SocketException,
         // ImagenStorage borra el archivo parcial y el loop principal cierra la conexión.
-        string ruta = _imagenStorage.GuardarImagen(
+        string? ruta = _imagenStorage.GuardarImagen(
             subida.NombreModelo,
             subida.Extension,
             destino => FileTransfer.Receive(_network!, destino, subida.TamanoEnBytes));
+
+        if (ruta == null)
+        {
+            // Todavía no se leyó ningún byte del cuerpo: se descarta y se le avisa al cliente.
+            FileTransfer.Discard(_network!, subida.TamanoEnBytes);
+            return BuildResponse(CommandCode.UploadImage, StatusCode.InternalError);
+        }
 
         status = _vehiculoService.AsociarImagen(subida.NombreModelo, ruta);
         Console.WriteLine($"Imagen de '{subida.NombreModelo}' guardada en '{ruta}' ({subida.TamanoEnBytes} bytes). Estado: {DescribeStatus(status)}");
