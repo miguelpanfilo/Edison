@@ -82,7 +82,7 @@ public class VehiculoMenu
                 Console.WriteLine($"Error: ya existe un modelo llamado '{nombre}' (código {(int)resultado.Vehiculo:D2}).");
                 return;
             case StatusCode.NotAuthenticated:
-                Console.WriteLine("Error: tenés que iniciar sesión para dar de alta un modelo.");
+                Console.WriteLine("Error: debe iniciar sesión para dar de alta un modelo.");
                 return;
             case StatusCode.InvalidData:
                 Console.WriteLine("Error: el servidor rechazó los datos del modelo.");

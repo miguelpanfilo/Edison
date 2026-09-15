@@ -40,12 +40,6 @@ public class VehiculoRepository : IVehiculoRepository
             return _vehiculos.TryGetValue(nombreModelo, out var vehiculo) ? Copiar(vehiculo) : null;
     }
 
-    public bool Exists(string nombreModelo)
-    {
-        lock (_lock)
-            return _vehiculos.ContainsKey(nombreModelo);
-    }
-
     // Se guardan y devuelven copias para que ningún hilo modifique el objeto compartido fuera del lock.
     private static VehiculoDto Copiar(VehiculoDto original)
     {

@@ -12,6 +12,4 @@ public interface IVehiculoRepository
 
     /// <summary>Devuelve una copia del vehículo, o null si no existe.</summary>
     VehiculoDto? GetByNombre(string nombreModelo);
-
-    bool Exists(string nombreModelo);
 }

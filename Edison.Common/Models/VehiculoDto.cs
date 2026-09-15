@@ -10,6 +10,4 @@ public class VehiculoDto
     public int UnidadesReservadas { get; set; }
     public string? RutaImagen { get; set; }
     public string UsuarioCreador { get; set; } = string.Empty;
-
-    public bool TieneImagen => !string.IsNullOrEmpty(RutaImagen);
 }
