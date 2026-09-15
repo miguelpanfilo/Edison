@@ -1,3 +1,5 @@
+using Edison.Server.Storage.Interfaces;
+
 namespace Edison.Server.Storage;
 
 public class ImagenStorage : IImagenStorage
@@ -36,7 +38,6 @@ public class ImagenStorage : IImagenStorage
         }
         catch
         {
-            // Si el cliente se desconectó a mitad del envío, no dejar una imagen corrupta en la carpeta.
             Console.WriteLine($"Imagen '{ruta}' incompleta, se elimina.");
             EliminarSiExiste(ruta);
             throw;
@@ -67,7 +68,6 @@ public class ImagenStorage : IImagenStorage
         }
         catch (IOException)
         {
-            // No hay nada más que hacer: se informa la excepción original del envío.
         }
     }
 }

@@ -4,6 +4,7 @@ using Edison.Server.Persistence;
 using Edison.Server.Services;
 using Edison.Server.Services.Interfaces;
 using Edison.Server.Storage;
+using Edison.Server.Storage.Interfaces;
 
 namespace Edison.Server.Network;
 
