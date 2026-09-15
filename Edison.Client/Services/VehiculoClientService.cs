@@ -13,7 +13,7 @@ public class VehiculoClientService
         _client = client;
     }
 
-    public ResultadoAlta Alta(VehiculoDto vehiculo, string? rutaImagen)
+    public StatusCode Alta(VehiculoDto vehiculo)
     {
         Message response = _client.SendAndReceive(new Message
         {
@@ -22,12 +22,7 @@ public class VehiculoClientService
             Data = VehiculoCodec.EncodeAlta(vehiculo)
         });
 
-        StatusCode statusAlta = LeerStatus(response);
-        if (statusAlta != StatusCode.Ok || rutaImagen == null)
-            return new ResultadoAlta(statusAlta, null);
-
-        StatusCode statusImagen = SubirImagen(vehiculo.NombreModelo, rutaImagen);
-        return new ResultadoAlta(statusAlta, statusImagen);
+        return LeerStatus(response);
     }
 
     public StatusCode SubirImagen(string nombreModelo, string rutaImagen)
@@ -53,6 +48,4 @@ public class VehiculoClientService
     {
         return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
     }
-
-    public record ResultadoAlta(StatusCode Vehiculo, StatusCode? Imagen);
 }

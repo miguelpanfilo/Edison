@@ -67,38 +67,41 @@ public class VehiculoMenu
             Stock = stock
         };
 
-        VehiculoClientService.ResultadoAlta resultado = _vehiculoService.Alta(vehiculo, rutaImagenValidada);
-        MostrarResultadoAlta(nombre, resultado);
-    }
-
-    private static void MostrarResultadoAlta(string nombre, VehiculoClientService.ResultadoAlta resultado)
-    {
-        switch (resultado.Vehiculo)
+        StatusCode status = _vehiculoService.Alta(vehiculo);
+        if (status != StatusCode.Ok)
         {
-            case StatusCode.Ok:
-                Console.WriteLine($"Modelo '{nombre}' dado de alta correctamente.");
-                break;
-            case StatusCode.VehicleAlreadyExists:
-                Console.WriteLine($"Error: ya existe un modelo llamado '{nombre}' (código {(int)resultado.Vehiculo:D2}).");
-                return;
-            case StatusCode.NotAuthenticated:
-                Console.WriteLine("Error: debe iniciar sesión para dar de alta un modelo.");
-                return;
-            case StatusCode.InvalidData:
-                Console.WriteLine("Error: el servidor rechazó los datos del modelo.");
-                return;
-            default:
-                Console.WriteLine($"Error inesperado (código {(int)resultado.Vehiculo:D2}).");
-                return;
+            MostrarErrorAlta(nombre, status);
+            return;
         }
 
-        if (resultado.Imagen == null)
+        Console.WriteLine($"Modelo '{nombre}' dado de alta correctamente.");
+        if (rutaImagenValidada == null)
             return;
 
-        if (resultado.Imagen == StatusCode.Ok)
+        StatusCode statusImagen = _vehiculoService.SubirImagen(nombre, rutaImagenValidada);
+        if (statusImagen == StatusCode.Ok)
             Console.WriteLine("Imagen subida correctamente.");
         else
-            Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)resultado.Imagen:D2}).");
+            Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)statusImagen:D2}).");
+    }
+
+    private static void MostrarErrorAlta(string nombre, StatusCode status)
+    {
+        switch (status)
+        {
+            case StatusCode.VehicleAlreadyExists:
+                Console.WriteLine($"Error: ya existe un modelo llamado '{nombre}' (código {(int)status:D2}).");
+                break;
+            case StatusCode.NotAuthenticated:
+                Console.WriteLine("Error: debe iniciar sesión para dar de alta un modelo.");
+                break;
+            case StatusCode.InvalidData:
+                Console.WriteLine("Error: el servidor rechazó los datos del modelo.");
+                break;
+            default:
+                Console.WriteLine($"Error inesperado (código {(int)status:D2}).");
+                break;
+        }
     }
 
     private static string LeerTexto(string prompt)

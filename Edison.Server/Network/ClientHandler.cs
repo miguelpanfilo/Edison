@@ -151,15 +151,31 @@ public class ClientHandler
             return BuildResponse(CommandCode.UploadImage, status);
         }
 
-        string? ruta = _imagenStorage.GuardarImagen(
-            subida.NombreModelo,
-            subida.Extension,
-            destino => FileTransfer.Receive(_network!, destino, subida.TamanoEnBytes));
-
-        if (ruta == null)
+        string ruta = _imagenStorage.RutaPara(subida.NombreModelo, subida.Extension);
+        FileStream archivo;
+        try
         {
+            archivo = new FileStream(ruta, FileMode.Create, FileAccess.Write);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"No se pudo crear '{ruta}': {ex.Message}");
             FileTransfer.Discard(_network!, subida.TamanoEnBytes);
             return BuildResponse(CommandCode.UploadImage, StatusCode.InternalError);
+        }
+
+        try
+        {
+            using (archivo)
+            {
+                FileTransfer.Receive(_network!, archivo, subida.TamanoEnBytes);
+            }
+        }
+        catch (SocketException)
+        {
+            Console.WriteLine($"Imagen '{ruta}' incompleta, se elimina.");
+            _imagenStorage.Eliminar(ruta);
+            throw;
         }
 
         status = _vehiculoService.AsociarImagen(subida.NombreModelo, ruta);

@@ -2,5 +2,7 @@ namespace Edison.Server.Storage.Interfaces;
 
 public interface IImagenStorage
 {
-    string? GuardarImagen(string nombreModelo, string extension, Action<Stream> escribirContenido);
+    string RutaPara(string nombreModelo, string extension);
+
+    void Eliminar(string ruta);
 }
