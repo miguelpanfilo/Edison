@@ -1,7 +1,9 @@
 using System.Net.Sockets;
+using Edison.Common.Models;
 using Edison.Common.Network;
 using Edison.Common.Protocol;
 using Edison.Server.Services.Interfaces;
+using Edison.Server.Storage;
 
 namespace Edison.Server.Network;
 
@@ -10,21 +12,27 @@ public class ClientHandler
     private readonly Socket _socket;
     private readonly int _clientId;
     private readonly IAuthService _authService;
+    private readonly IVehiculoService _vehiculoService;
+    private readonly IImagenStorage _imagenStorage;
+    private NetworkHelper? _network;
     private string? _authenticatedUsername;
 
-    public ClientHandler(Socket socket, int clientId, IAuthService authService)
+    public ClientHandler(Socket socket, int clientId, IAuthService authService,
+                         IVehiculoService vehiculoService, IImagenStorage imagenStorage)
     {
         _socket = socket;
         _clientId = clientId;
         _authService = authService;
+        _vehiculoService = vehiculoService;
+        _imagenStorage = imagenStorage;
     }
 
     public void Handle()
     {
         Console.WriteLine($"Cliente #{_clientId} conectado.");
-        NetworkHelper network = new NetworkHelper(_socket);
-        FrameReader reader = new FrameReader(network);
-        FrameWriter writer = new FrameWriter(network);
+        _network = new NetworkHelper(_socket);
+        FrameReader reader = new FrameReader(_network);
+        FrameWriter writer = new FrameWriter(_network);
         bool connected = true;
 
         while (connected)
@@ -39,6 +47,8 @@ public class ClientHandler
                     CommandCode.RegisterUser => HandleRegister(request),
                     CommandCode.Login => HandleLogin(request),
                     CommandCode.Logout => HandleLogout(request),
+                    CommandCode.AddVehicle => HandleAddVehicle(request),
+                    CommandCode.UploadImage => HandleUploadImage(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
 
@@ -56,7 +66,7 @@ public class ClientHandler
         }
 
         Console.WriteLine($"Cliente #{_clientId} desconectado.");
-        network.Disconnect();
+        _network.Disconnect();
     }
 
     private Message HandleLogin(Message request)
@@ -94,6 +104,73 @@ public class ClientHandler
 
         return BuildResponse(CommandCode.RegisterUser, status);
     }
+
+    private Message HandleAddVehicle(Message request)
+    {
+        if (!EstaAutenticado())
+            return BuildResponse(CommandCode.AddVehicle, StatusCode.NotAuthenticated);
+
+        VehiculoDto vehiculo;
+        try
+        {
+            vehiculo = VehiculoCodec.DecodeAlta(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.AddVehicle, StatusCode.InvalidData);
+        }
+
+        StatusCode status = _vehiculoService.Alta(vehiculo, _authenticatedUsername!);
+        Console.WriteLine($"Alta de modelo '{vehiculo.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+
+        return BuildResponse(CommandCode.AddVehicle, status);
+    }
+
+    private Message HandleUploadImage(Message request)
+    {
+        // El cliente envía la trama y, sin esperar respuesta, los bytes de la imagen.
+        // Pase lo que pase con la validación, hay que consumir esos bytes para que el
+        // stream quede alineado con la próxima trama.
+        VehiculoCodec.SubidaImagen subida;
+        try
+        {
+            subida = VehiculoCodec.DecodeSubidaImagen(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            // No se puede saber cuántos bytes vienen: la conexión ya no es confiable.
+            throw new SocketException();
+        }
+
+        StatusCode status = EstaAutenticado()
+            ? _vehiculoService.PuedeSubirImagen(subida.NombreModelo, _authenticatedUsername!)
+            : StatusCode.NotAuthenticated;
+
+        if (status != StatusCode.Ok)
+        {
+            FileTransfer.Discard(_network!, subida.TamanoEnBytes);
+            Console.WriteLine($"Imagen para '{subida.NombreModelo}' rechazada. Estado: {DescribeStatus(status)}");
+            return BuildResponse(CommandCode.UploadImage, status);
+        }
+
+        // Si el cliente se cae a mitad del envío, FileTransfer.Receive tira SocketException,
+        // ImagenStorage borra el archivo parcial y el loop principal cierra la conexión.
+        string ruta = _imagenStorage.GuardarImagen(
+            subida.NombreModelo,
+            subida.Extension,
+            destino => FileTransfer.Receive(_network!, destino, subida.TamanoEnBytes));
+
+        status = _vehiculoService.AsociarImagen(subida.NombreModelo, ruta);
+        Console.WriteLine($"Imagen de '{subida.NombreModelo}' guardada en '{ruta}' ({subida.TamanoEnBytes} bytes). Estado: {DescribeStatus(status)}");
+
+        return BuildResponse(CommandCode.UploadImage, status);
+    }
+
+    private bool EstaAutenticado()
+    {
+        return _authenticatedUsername != null;
+    }
+
     private static string DescribeStatus(StatusCode status)
     {
         switch (status)
@@ -106,6 +183,7 @@ public class ClientHandler
             case StatusCode.NoStock:return "Sin stock";
             case StatusCode.OperationNotAllowed: return "Operación no permitida";
             case StatusCode.InvalidData:return "Datos inválidos";
+            case StatusCode.VehicleAlreadyExists:return "Modelo ya existe";
             case StatusCode.InternalError:return "Error interno";
             default: return status.ToString();
         }
@@ -118,6 +196,8 @@ public class ClientHandler
             case CommandCode.RegisterUser: return "solicita registrar usuario";
             case CommandCode.Login: return "solicita iniciar sesión";
             case CommandCode.Logout: return "solicita cerrar sesión";
+            case CommandCode.AddVehicle: return "solicita dar de alta un modelo";
+            case CommandCode.UploadImage: return "envía la imagen de un modelo";
             default:return cmd.ToString();
         }
     }
