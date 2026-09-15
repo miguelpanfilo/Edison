@@ -10,5 +10,6 @@ public enum StatusCode
     NoStock             = 5,
     OperationNotAllowed = 6,
     InvalidData         = 7,
+    VehicleAlreadyExists = 8,
     InternalError       = 99
 }

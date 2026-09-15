@@ -13,6 +13,12 @@ public static class FieldEncoder
         return formatted.Length.ToString("D4") + formatted;
     }
 
+    public static string EncodeLong(long value)
+    {
+        string formatted = value.ToString();
+        return formatted.Length.ToString("D4") + formatted;
+    }
+
     public static string EncodeDate(DateTime value)
     {
         string formatted = value.ToString("yyyyMMdd");

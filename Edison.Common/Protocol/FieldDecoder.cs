@@ -14,6 +14,12 @@ public static class FieldDecoder
         return int.Parse(text);
     }
 
+    public static long DecodeLong(StringReader reader)
+    {
+        string text = DecodeText(reader);
+        return long.Parse(text);
+    }
+
     public static DateTime DecodeDate(StringReader reader)
     {
         string text = DecodeText(reader);
