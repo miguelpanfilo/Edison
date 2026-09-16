@@ -13,50 +13,50 @@ public class VehiculoClientService
         _client = client;
     }
 
-    public StatusCode Alta(VehiculoDto vehiculo)
+    public StatusCode Add(VehiculoDto vehicle)
     {
         Message response = _client.SendAndReceive(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.AddVehicle,
-            Data = VehiculoCodec.EncodeAlta(vehiculo)
+            Data = VehiculoCodec.EncodeAdd(vehicle)
         });
 
-        return LeerStatus(response);
+        return ReadStatus(response);
     }
 
-    public StatusCode SubirImagen(string nombreModelo, string rutaImagen)
+    public StatusCode UploadImage(string modelName, string imagePath)
     {
-        FileInfo archivo = new FileInfo(rutaImagen);
+        FileInfo file = new FileInfo(imagePath);
 
         _client.Send(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.UploadImage,
-            Data = VehiculoCodec.EncodeSubidaImagen(nombreModelo, archivo.Extension, archivo.Length)
+            Data = VehiculoCodec.EncodeUploadImage(modelName, file.Extension, file.Length)
         });
 
-        using (FileStream origen = archivo.OpenRead())
+        using (FileStream source = file.OpenRead())
         {
-            _client.SendStream(origen, archivo.Length);
+            _client.SendStream(source, file.Length);
         }
 
-        return LeerStatus(_client.Receive());
+        return ReadStatus(_client.Receive());
     }
 
-    public StatusCode Modificar(string nombreModelo, VehiculoDto datos)
+    public StatusCode Modificar(string modelName, VehiculoDto datos)
     {
         Message response = _client.SendAndReceive(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.UpdateVehicle,
-            Data = VehiculoCodec.EncodeModificar(nombreModelo, datos)
+            Data = VehiculoCodec.EncodeModificar(modelName, datos)
         });
 
-        return LeerStatus(response);
+        return ReadStatus(response);
     }
 
-    private static StatusCode LeerStatus(Message response)
+    private static StatusCode ReadStatus(Message response)
     {
         return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
     }

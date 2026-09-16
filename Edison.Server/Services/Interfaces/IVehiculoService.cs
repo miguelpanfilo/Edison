@@ -5,11 +5,11 @@ namespace Edison.Server.Services.Interfaces;
 
 public interface IVehiculoService
 {
-    StatusCode Alta(VehiculoDto vehiculo, string usuarioCreador);
+    StatusCode Add(VehiculoDto vehicle, string creatorUsername);
 
-    StatusCode PuedeSubirImagen(string nombreModelo, string usuario);
+    StatusCode CanUploadImage(string modelName, string username);
 
-    StatusCode AsociarImagen(string nombreModelo, string rutaImagen, out string? rutaAnterior);
+    StatusCode SetImage(string modelName, string imagePath, out string? previousImagePath);
 
-    StatusCode Modificar(string nombreModelo, VehiculoDto datosNuevos, string usuarioSolicitante);
+    StatusCode Modificar(string modelName, VehiculoDto datosNuevos, string usuarioSolicitante);
 }

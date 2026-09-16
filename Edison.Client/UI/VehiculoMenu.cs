@@ -7,110 +7,110 @@ namespace Edison.Client.UI;
 
 public class VehiculoMenu
 {
-    private const string FormatoFecha = "dd/MM/yyyy";
-    private readonly VehiculoClientService _vehiculoService;
+    private const string DateFormat = "dd/MM/yyyy";
+    private readonly VehiculoClientService _vehicleService;
 
-    public VehiculoMenu(VehiculoClientService vehiculoService)
+    public VehiculoMenu(VehiculoClientService vehicleService)
     {
-        _vehiculoService = vehiculoService;
+        _vehicleService = vehicleService;
     }
 
-    public void ShowAlta()
+    public void ShowAdd()
     {
         Console.WriteLine("\n*** Dar de alta un modelo ***");
 
-        string nombre = LeerTexto("Nombre del modelo: ");
-        if (string.IsNullOrWhiteSpace(nombre))
+        string name = ReadText("Nombre del modelo: ");
+        if (string.IsNullOrWhiteSpace(name))
         {
             Console.WriteLine("El nombre del modelo no puede estar vacío.");
             return;
         }
 
-        string descripcion = LeerTexto("Descripción: ");
+        string description = ReadText("Descripción: ");
 
-        if (!LeerEntero("Precio: ", minimo: 1, out int precio))
+        if (!ReadInt("Precio: ", min: 1, out int price))
         {
             Console.WriteLine("El precio debe ser un número entero mayor a 0.");
             return;
         }
 
-        if (!LeerFecha($"Fecha de entrega prometida ({FormatoFecha}): ", out DateTime fechaEntrega))
+        if (!ReadDate($"Fecha de entrega prometida ({DateFormat}): ", out DateTime deliveryDate))
         {
-            Console.WriteLine($"La fecha debe tener el formato {FormatoFecha}.");
+            Console.WriteLine($"La fecha debe tener el formato {DateFormat}.");
             return;
         }
 
-        if (!LeerEntero("Stock inicial: ", minimo: 0, out int stock))
+        if (!ReadInt("Stock inicial: ", min: 0, out int stock))
         {
             Console.WriteLine("El stock debe ser un número entero mayor o igual a 0.");
             return;
         }
 
-        string rutaImagen = LeerTexto("Ruta de la imagen (Enter para omitir): ");
-        string? rutaImagenValidada = null;
-        if (!string.IsNullOrWhiteSpace(rutaImagen))
+        string imagePath = ReadText("Ruta de la imagen (Enter para omitir): ");
+        string? validatedImagePath = null;
+        if (!string.IsNullOrWhiteSpace(imagePath))
         {
-            if (!File.Exists(rutaImagen))
+            if (!File.Exists(imagePath))
             {
-                Console.WriteLine($"No se encontró el archivo '{rutaImagen}'.");
+                Console.WriteLine($"No se encontró el archivo '{imagePath}'.");
                 return;
             }
-            rutaImagenValidada = rutaImagen;
+            validatedImagePath = imagePath;
         }
 
-        VehiculoDto vehiculo = new VehiculoDto
+        VehiculoDto vehicle = new VehiculoDto
         {
-            NombreModelo = nombre,
-            Descripcion = descripcion,
-            Precio = precio,
-            FechaEntregaPrometida = fechaEntrega,
+            NombreModelo = name,
+            Descripcion = description,
+            Precio = price,
+            FechaEntregaPrometida = deliveryDate,
             Stock = stock
         };
 
-        StatusCode status = _vehiculoService.Alta(vehiculo);
+        StatusCode status = _vehicleService.Add(vehicle);
         if (status != StatusCode.Ok)
         {
-            MostrarErrorAlta(nombre, status);
+            ShowAddError(name, status);
             return;
         }
 
-        Console.WriteLine($"Modelo '{nombre}' dado de alta correctamente.");
-        if (rutaImagenValidada == null)
+        Console.WriteLine($"Modelo '{name}' dado de alta correctamente.");
+        if (validatedImagePath == null)
             return;
 
-        StatusCode statusImagen = _vehiculoService.SubirImagen(nombre, rutaImagenValidada);
-        if (statusImagen == StatusCode.Ok)
+        StatusCode imageStatus = _vehicleService.UploadImage(name, validatedImagePath);
+        if (imageStatus == StatusCode.Ok)
             Console.WriteLine("Imagen subida correctamente.");
         else
-            Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)statusImagen:D2}).");
+            Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
     }
 
     public void ShowModificar()
     {
         Console.WriteLine("\n*** Modificar un modelo ***");
 
-        string nombre = LeerTexto("Nombre del modelo a modificar: ");
-        if (string.IsNullOrWhiteSpace(nombre))
+        string name = ReadText("Nombre del modelo a modificar: ");
+        if (string.IsNullOrWhiteSpace(name))
         {
             Console.WriteLine("El nombre no puede estar vacío.");
             return;
         }
 
-        string descripcion = LeerTexto("Nueva descripción: ");
+        string description = ReadText("Nueva descripción: ");
 
-        if (!LeerEntero("Nuevo precio: ", minimo: 1, out int precio))
+        if (!ReadInt("Nuevo precio: ", min: 1, out int price))
         {
             Console.WriteLine("El precio debe ser un número entero mayor a 0.");
             return;
         }
 
-        if (!LeerFecha($"Nueva fecha de entrega ({FormatoFecha}): ", out DateTime fechaEntrega))
+        if (!ReadDate($"Nueva fecha de entrega ({DateFormat}): ", out DateTime deliveryDate))
         {
-            Console.WriteLine($"La fecha debe tener el formato {FormatoFecha}.");
+            Console.WriteLine($"La fecha debe tener el formato {DateFormat}.");
             return;
         }
 
-        if (!LeerEntero("Nuevo stock: ", minimo: 0, out int stock))
+        if (!ReadInt("Nuevo stock: ", min: 0, out int stock))
         {
             Console.WriteLine("El stock debe ser un número entero mayor o igual a 0.");
             return;
@@ -118,44 +118,44 @@ public class VehiculoMenu
 
         VehiculoDto datos = new VehiculoDto
         {
-            Descripcion = descripcion,
-            Precio = precio,
-            FechaEntregaPrometida = fechaEntrega,
+            Descripcion = description,
+            Precio = price,
+            FechaEntregaPrometida = deliveryDate,
             Stock = stock
         };
 
-        StatusCode status = _vehiculoService.Modificar(nombre, datos);
+        StatusCode status = _vehicleService.Modificar(name, datos);
         if (status != StatusCode.Ok)
         {
-            MostrarErrorModificar(nombre, status);
+            MostrarErrorModificar(name, status);
             return;
         }
 
-        Console.WriteLine($"Modelo '{nombre}' modificado correctamente.");
+        Console.WriteLine($"Modelo '{name}' modificado correctamente.");
 
-        string rutaImagen = LeerTexto("Ruta de la nueva imagen (Enter para omitir): ");
-        if (string.IsNullOrWhiteSpace(rutaImagen))
+        string imagePath = ReadText("Ruta de la nueva imagen (Enter para omitir): ");
+        if (string.IsNullOrWhiteSpace(imagePath))
             return;
 
-        if (!File.Exists(rutaImagen))
+        if (!File.Exists(imagePath))
         {
-            Console.WriteLine($"No se encontró el archivo '{rutaImagen}'.");
+            Console.WriteLine($"No se encontró el archivo '{imagePath}'.");
             return;
         }
 
-        StatusCode statusImagen = _vehiculoService.SubirImagen(nombre, rutaImagen);
-        if (statusImagen == StatusCode.Ok)
+        StatusCode imageStatus = _vehicleService.UploadImage(name, imagePath);
+        if (imageStatus == StatusCode.Ok)
             Console.WriteLine("Imagen actualizada correctamente.");
         else
-            Console.WriteLine($"El modelo quedó modificado, pero la imagen no se pudo subir (código {(int)statusImagen:D2}).");
+            Console.WriteLine($"El modelo quedó modificado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
     }
 
-    private static void MostrarErrorModificar(string nombre, StatusCode status)
+    private static void MostrarErrorModificar(string name, StatusCode status)
     {
         switch (status)
         {
             case StatusCode.NotFound:
-                Console.WriteLine($"Error: no se encontró el modelo '{nombre}'.");
+                Console.WriteLine($"Error: no se encontró el modelo '{name}'.");
                 break;
             case StatusCode.OperationNotAllowed:
                 Console.WriteLine($"Error: solo el creador del modelo puede modificarlo (código {(int)status:D2}).");
@@ -172,12 +172,12 @@ public class VehiculoMenu
         }
     }
 
-    private static void MostrarErrorAlta(string nombre, StatusCode status)
+    private static void ShowAddError(string name, StatusCode status)
     {
         switch (status)
         {
             case StatusCode.VehicleAlreadyExists:
-                Console.WriteLine($"Error: ya existe un modelo llamado '{nombre}' (código {(int)status:D2}).");
+                Console.WriteLine($"Error: ya existe un modelo llamado '{name}' (código {(int)status:D2}).");
                 break;
             case StatusCode.NotAuthenticated:
                 Console.WriteLine("Error: debe iniciar sesión para dar de alta un modelo.");
@@ -191,20 +191,20 @@ public class VehiculoMenu
         }
     }
 
-    private static string LeerTexto(string prompt)
+    private static string ReadText(string prompt)
     {
         Console.Write(prompt);
         return (Console.ReadLine() ?? string.Empty).Trim();
     }
 
-    private static bool LeerEntero(string prompt, int minimo, out int valor)
+    private static bool ReadInt(string prompt, int min, out int value)
     {
-        return int.TryParse(LeerTexto(prompt), out valor) && valor >= minimo;
+        return int.TryParse(ReadText(prompt), out value) && value >= min;
     }
 
-    private static bool LeerFecha(string prompt, out DateTime valor)
+    private static bool ReadDate(string prompt, out DateTime value)
     {
-        return DateTime.TryParseExact(LeerTexto(prompt), FormatoFecha, CultureInfo.InvariantCulture,
-                                      DateTimeStyles.None, out valor);
+        return DateTime.TryParseExact(ReadText(prompt), DateFormat, CultureInfo.InvariantCulture,
+                                      DateTimeStyles.None, out value);
     }
 }

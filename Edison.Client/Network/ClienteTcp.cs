@@ -39,9 +39,9 @@ public class ClienteTcp
         return _reader!.Read();
     }
 
-    public void SendStream(Stream origen, long largoTotal)
+    public void SendStream(Stream source, long totalLength)
     {
-        FileTransfer.Send(_network!, origen, largoTotal);
+        FileTransfer.Send(_network!, source, totalLength);
     }
 
     public void Disconnect()

@@ -4,19 +4,19 @@ namespace Edison.Common.Protocol;
 
 public static class VehiculoCodec
 {
-    private const int PrecioWidth = 10;
+    private const int PriceWidth = 10;
     private const int StockWidth = 5;
 
-    public static string EncodeAlta(VehiculoDto vehiculo)
+    public static string EncodeAdd(VehiculoDto vehicle)
     {
-        return FieldEncoder.EncodeText(vehiculo.NombreModelo)
-             + FieldEncoder.EncodeText(vehiculo.Descripcion)
-             + FieldEncoder.EncodeInt(vehiculo.Precio, PrecioWidth)
-             + FieldEncoder.EncodeDate(vehiculo.FechaEntregaPrometida)
-             + FieldEncoder.EncodeInt(vehiculo.Stock, StockWidth);
+        return FieldEncoder.EncodeText(vehicle.NombreModelo)
+             + FieldEncoder.EncodeText(vehicle.Descripcion)
+             + FieldEncoder.EncodeInt(vehicle.Precio, PriceWidth)
+             + FieldEncoder.EncodeDate(vehicle.FechaEntregaPrometida)
+             + FieldEncoder.EncodeInt(vehicle.Stock, StockWidth);
     }
 
-    public static VehiculoDto DecodeAlta(StringReader reader)
+    public static VehiculoDto DecodeAdd(StringReader reader)
     {
         return new VehiculoDto
         {
@@ -28,28 +28,28 @@ public static class VehiculoCodec
         };
     }
 
-    public static string EncodeSubidaImagen(string nombreModelo, string extension, long tamanoEnBytes)
+    public static string EncodeUploadImage(string modelName, string extension, long tamanoEnBytes)
     {
-        return FieldEncoder.EncodeText(nombreModelo)
+        return FieldEncoder.EncodeText(modelName)
              + FieldEncoder.EncodeText(extension)
              + FieldEncoder.EncodeLong(tamanoEnBytes);
     }
 
-    public static SubidaImagen DecodeSubidaImagen(StringReader reader)
+    public static ImageUpload DecodeUploadImage(StringReader reader)
     {
-        return new SubidaImagen(
-            NombreModelo: FieldDecoder.DecodeText(reader),
+        return new ImageUpload(
+            ModelName: FieldDecoder.DecodeText(reader),
             Extension: FieldDecoder.DecodeText(reader),
-            TamanoEnBytes: FieldDecoder.DecodeLong(reader));
+            SizeInBytes: FieldDecoder.DecodeLong(reader));
     }
 
-    public record SubidaImagen(string NombreModelo, string Extension, long TamanoEnBytes);
+    public record ImageUpload(string ModelName, string Extension, long SizeInBytes);
 
-    public static string EncodeModificar(string nombreModelo, VehiculoDto datos)
+    public static string EncodeModificar(string modelName, VehiculoDto datos)
     {
-        return FieldEncoder.EncodeText(nombreModelo)
+        return FieldEncoder.EncodeText(modelName)
              + FieldEncoder.EncodeText(datos.Descripcion)
-             + FieldEncoder.EncodeInt(datos.Precio, PrecioWidth)
+             + FieldEncoder.EncodeInt(datos.Precio, PriceWidth)
              + FieldEncoder.EncodeDate(datos.FechaEntregaPrometida)
              + FieldEncoder.EncodeInt(datos.Stock, StockWidth);
     }

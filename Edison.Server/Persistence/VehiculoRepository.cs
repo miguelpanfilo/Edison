@@ -5,40 +5,40 @@ namespace Edison.Server.Persistence;
 
 public class VehiculoRepository : IVehiculoRepository
 {
-    private readonly Dictionary<string, VehiculoDto> _vehiculos = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, VehiculoDto> _vehicles = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
 
-    public bool TryAdd(VehiculoDto vehiculo)
+    public bool TryAdd(VehiculoDto vehicle)
     {
         lock (_lock)
         {
-            if (_vehiculos.ContainsKey(vehiculo.NombreModelo))
+            if (_vehicles.ContainsKey(vehicle.NombreModelo))
                 return false;
 
-            _vehiculos[vehiculo.NombreModelo] = Copiar(vehiculo);
+            _vehicles[vehicle.NombreModelo] = Copy(vehicle);
             return true;
         }
     }
 
-    public bool TryUpdate(string nombreModelo, Action<VehiculoDto> actualizar)
+    public bool TryUpdate(string modelName, Action<VehiculoDto> update)
     {
         lock (_lock)
         {
-            if (!_vehiculos.TryGetValue(nombreModelo, out var vehiculo))
+            if (!_vehicles.TryGetValue(modelName, out var vehicle))
                 return false;
 
-            actualizar(vehiculo);
+            update(vehicle);
             return true;
         }
     }
 
-    public VehiculoDto? GetByNombre(string nombreModelo)
+    public VehiculoDto? GetByName(string modelName)
     {
         lock (_lock)
-            return _vehiculos.TryGetValue(nombreModelo, out var vehiculo) ? Copiar(vehiculo) : null;
+            return _vehicles.TryGetValue(modelName, out var vehicle) ? Copy(vehicle) : null;
     }
 
-    private static VehiculoDto Copiar(VehiculoDto original)
+    private static VehiculoDto Copy(VehiculoDto original)
     {
         return new VehiculoDto
         {

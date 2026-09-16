@@ -12,19 +12,19 @@ public class ClientHandler
     private readonly Socket _socket;
     private readonly int _clientId;
     private readonly IAuthService _authService;
-    private readonly IVehiculoService _vehiculoService;
-    private readonly IImagenStorage _imagenStorage;
+    private readonly IVehiculoService _vehicleService;
+    private readonly IImagenStorage _imageStorage;
     private NetworkHelper? _network;
     private string? _authenticatedUsername;
 
     public ClientHandler(Socket socket, int clientId, IAuthService authService,
-                         IVehiculoService vehiculoService, IImagenStorage imagenStorage)
+                         IVehiculoService vehicleService, IImagenStorage imageStorage)
     {
         _socket = socket;
         _clientId = clientId;
         _authService = authService;
-        _vehiculoService = vehiculoService;
-        _imagenStorage = imagenStorage;
+        _vehicleService = vehicleService;
+        _imageStorage = imageStorage;
     }
 
     public void Handle()
@@ -108,28 +108,28 @@ public class ClientHandler
 
     private Message HandleAddVehicle(Message request)
     {
-        if (!EstaAutenticado())
+        if (!IsAuthenticated())
             return BuildResponse(CommandCode.AddVehicle, StatusCode.NotAuthenticated);
 
-        VehiculoDto vehiculo;
+        VehiculoDto vehicle;
         try
         {
-            vehiculo = VehiculoCodec.DecodeAlta(new StringReader(request.Data));
+            vehicle = VehiculoCodec.DecodeAdd(new StringReader(request.Data));
         }
         catch (FormatException)
         {
             return BuildResponse(CommandCode.AddVehicle, StatusCode.InvalidData);
         }
 
-        StatusCode status = _vehiculoService.Alta(vehiculo, _authenticatedUsername!);
-        Console.WriteLine($"Alta de modelo '{vehiculo.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+        StatusCode status = _vehicleService.Add(vehicle, _authenticatedUsername!);
+        Console.WriteLine($"Alta de modelo '{vehicle.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.AddVehicle, status);
     }
 
     private Message HandleUpdateVehicle(Message request)
     {
-        if (!EstaAutenticado())
+        if (!IsAuthenticated())
             return BuildResponse(CommandCode.UpdateVehicle, StatusCode.NotAuthenticated);
 
         VehiculoCodec.ModificacionVehiculo mod;
@@ -150,7 +150,7 @@ public class ClientHandler
             Stock = mod.Stock
         };
 
-        StatusCode status = _vehiculoService.Modificar(mod.NombreModelo, datosNuevos, _authenticatedUsername!);
+        StatusCode status = _vehicleService.Modificar(mod.NombreModelo, datosNuevos, _authenticatedUsername!);
         Console.WriteLine($"Modificación de '{mod.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.UpdateVehicle, status);
@@ -160,66 +160,66 @@ public class ClientHandler
     {
         // El cliente ya mandó los bytes de la imagen detrás de la trama: aunque se rechace,
         // hay que consumirlos para que el stream quede alineado con la próxima trama.
-        VehiculoCodec.SubidaImagen subida;
+        VehiculoCodec.ImageUpload upload;
         try
         {
-            subida = VehiculoCodec.DecodeSubidaImagen(new StringReader(request.Data));
+            upload = VehiculoCodec.DecodeUploadImage(new StringReader(request.Data));
         }
         catch (FormatException)
         {
             throw new InvalidDataException("Trama de subida de imagen malformada: no se puede saber cuántos bytes siguen, se cierra la conexión.");
         }
 
-        StatusCode status = EstaAutenticado()
-            ? _vehiculoService.PuedeSubirImagen(subida.NombreModelo, _authenticatedUsername!)
+        StatusCode status = IsAuthenticated()
+            ? _vehicleService.CanUploadImage(upload.ModelName, _authenticatedUsername!)
             : StatusCode.NotAuthenticated;
 
         if (status != StatusCode.Ok)
         {
-            FileTransfer.Discard(_network!, subida.TamanoEnBytes);
-            Console.WriteLine($"Imagen para '{subida.NombreModelo}' rechazada. Estado: {DescribeStatus(status)}");
+            FileTransfer.Discard(_network!, upload.SizeInBytes);
+            Console.WriteLine($"Imagen para '{upload.ModelName}' rechazada. Estado: {DescribeStatus(status)}");
             return BuildResponse(CommandCode.UploadImage, status);
         }
 
-        string ruta = _imagenStorage.RutaPara(subida.NombreModelo, subida.Extension);
-        string rutaTemporal = ruta + ".tmp";
-        FileStream archivo;
+        string path = _imageStorage.PathFor(upload.ModelName, upload.Extension);
+        string tempPath = path + ".tmp";
+        FileStream file;
         try
         {
-            archivo = new FileStream(rutaTemporal, FileMode.Create, FileAccess.Write);
+            file = new FileStream(tempPath, FileMode.Create, FileAccess.Write);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.WriteLine($"No se pudo crear '{rutaTemporal}': {ex.Message}");
-            FileTransfer.Discard(_network!, subida.TamanoEnBytes);
+            Console.WriteLine($"No se pudo crear '{tempPath}': {ex.Message}");
+            FileTransfer.Discard(_network!, upload.SizeInBytes);
             return BuildResponse(CommandCode.UploadImage, StatusCode.InternalError);
         }
 
         try
         {
-            using (archivo)
+            using (file)
             {
-                FileTransfer.Receive(_network!, archivo, subida.TamanoEnBytes);
+                FileTransfer.Receive(_network!, file, upload.SizeInBytes);
             }
         }
         catch (SocketException)
         {
-            Console.WriteLine($"Imagen '{rutaTemporal}' incompleta, se elimina.");
-            _imagenStorage.Eliminar(rutaTemporal);
+            Console.WriteLine($"Imagen '{tempPath}' incompleta, se elimina.");
+            _imageStorage.Delete(tempPath);
             throw;
         }
 
-        File.Move(rutaTemporal, ruta, overwrite: true);
-        status = _vehiculoService.AsociarImagen(subida.NombreModelo, ruta, out string? rutaAnterior);
-        if (rutaAnterior != null && rutaAnterior != ruta)
-            _imagenStorage.Eliminar(rutaAnterior);
+        File.Move(tempPath, path, overwrite: true);
+        status = _vehicleService.SetImage(upload.ModelName, path, out string? previousImagePath);
+        if (previousImagePath != null && previousImagePath != path)
+            _imageStorage.Delete(previousImagePath);
 
-        Console.WriteLine($"Imagen de '{subida.NombreModelo}' guardada en '{ruta}' ({subida.TamanoEnBytes} bytes). Estado: {DescribeStatus(status)}");
+        Console.WriteLine($"Imagen de '{upload.ModelName}' guardada en '{path}' ({upload.SizeInBytes} bytes). Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.UploadImage, status);
     }
 
-    private bool EstaAutenticado()
+    private bool IsAuthenticated()
     {
         return _authenticatedUsername != null;
     }

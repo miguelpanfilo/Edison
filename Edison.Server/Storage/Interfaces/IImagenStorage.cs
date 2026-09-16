@@ -2,7 +2,7 @@ namespace Edison.Server.Storage.Interfaces;
 
 public interface IImagenStorage
 {
-    string RutaPara(string nombreModelo, string extension);
+    string PathFor(string modelName, string extension);
 
-    void Eliminar(string ruta);
+    void Delete(string path);
 }

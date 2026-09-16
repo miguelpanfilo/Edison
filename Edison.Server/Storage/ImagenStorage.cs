@@ -4,32 +4,32 @@ namespace Edison.Server.Storage;
 
 public class ImagenStorage : IImagenStorage
 {
-    private readonly string _carpeta;
+    private readonly string _folder;
 
-    public ImagenStorage(string carpeta)
+    public ImagenStorage(string folder)
     {
-        _carpeta = Path.GetFullPath(carpeta);
-        Directory.CreateDirectory(_carpeta);
+        _folder = Path.GetFullPath(folder);
+        Directory.CreateDirectory(_folder);
     }
 
-    // El nombre y la extensión vienen del cliente: se limpian para que el archivo quede dentro de la carpeta.
-    public string RutaPara(string nombreModelo, string extension)
+    // El name y la extensión vienen del cliente: se limpian para que el file quede dentro de la folder.
+    public string PathFor(string modelName, string extension)
     {
         string ext = extension.StartsWith('.') ? extension : "." + extension;
-        return Path.Combine(_carpeta, Sanear(nombreModelo) + Sanear(ext).ToLowerInvariant());
+        return Path.Combine(_folder, Sanitize(modelName) + Sanitize(ext).ToLowerInvariant());
     }
 
-    public void Eliminar(string ruta)
+    public void Delete(string path)
     {
-        if (File.Exists(ruta))
-            File.Delete(ruta);
+        if (File.Exists(path))
+            File.Delete(path);
     }
 
-    private static string Sanear(string valor)
+    private static string Sanitize(string value)
     {
-        foreach (char invalido in Path.GetInvalidFileNameChars())
-            valor = valor.Replace(invalido, '_');
+        foreach (char invalid in Path.GetInvalidFileNameChars())
+            value = value.Replace(invalid, '_');
 
-        return valor.Replace('/', '_').Replace('\\', '_');
+        return value.Replace('/', '_').Replace('\\', '_');
     }
 }

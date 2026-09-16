@@ -4,9 +4,9 @@ namespace Edison.Server.Persistence.Interfaces;
 
 public interface IVehiculoRepository
 {
-    bool TryAdd(VehiculoDto vehiculo);
+    bool TryAdd(VehiculoDto vehicle);
 
-    bool TryUpdate(string nombreModelo, Action<VehiculoDto> actualizar);
+    bool TryUpdate(string modelName, Action<VehiculoDto> update);
 
-    VehiculoDto? GetByNombre(string nombreModelo);
+    VehiculoDto? GetByName(string modelName);
 }
