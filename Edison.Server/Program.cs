@@ -1,5 +1,5 @@
 using Edison.Server.Configuration;
 using Edison.Server.Network;
 
-ServidorTcp server = new ServidorTcp();
+TcpServer server = new TcpServer();
 server.Start(ServerConfig.Port, ServerConfig.ImagesFolder);

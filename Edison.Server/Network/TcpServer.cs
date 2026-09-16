@@ -8,7 +8,7 @@ using Edison.Server.Storage.Interfaces;
 
 namespace Edison.Server.Network;
 
-public class ServidorTcp
+public class TcpServer
 {
     private Socket? _listener;
     private int _clientCount = 0;
