@@ -2,11 +2,11 @@ using Edison.Server.Storage.Interfaces;
 
 namespace Edison.Server.Storage;
 
-public class ImagenStorage : IImagenStorage
+public class ImageStorage : IImageStorage
 {
     private readonly string _folder;
 
-    public ImagenStorage(string folder)
+    public ImageStorage(string folder)
     {
         _folder = Path.GetFullPath(folder);
         Directory.CreateDirectory(_folder);

@@ -5,23 +5,23 @@ using Edison.Server.Services.Interfaces;
 
 namespace Edison.Server.Services;
 
-public class VehiculoService : IVehiculoService
+public class VehicleService : IVehicleService
 {
-    private readonly IVehiculoRepository _vehicleRepository;
+    private readonly IVehicleRepository _vehicleRepository;
 
-    public VehiculoService(IVehiculoRepository vehicleRepository)
+    public VehicleService(IVehicleRepository vehicleRepository)
     {
         _vehicleRepository = vehicleRepository;
     }
 
-    public StatusCode Add(VehiculoDto vehicle, string creatorUsername)
+    public StatusCode Add(VehicleDto vehicle, string creatorUsername)
     {
-        if (string.IsNullOrWhiteSpace(vehicle.NombreModelo) || vehicle.Precio <= 0 || vehicle.Stock < 0)
+        if (string.IsNullOrWhiteSpace(vehicle.ModelName) || vehicle.Price <= 0 || vehicle.Stock < 0)
             return StatusCode.InvalidData;
 
-        vehicle.UsuarioCreador = creatorUsername;
-        vehicle.UnidadesReservadas = 0;
-        vehicle.RutaImagen = null;
+        vehicle.CreatorUsername = creatorUsername;
+        vehicle.ReservedUnits = 0;
+        vehicle.ImagePath = null;
 
         return _vehicleRepository.TryAdd(vehicle)
             ? StatusCode.Ok
@@ -30,11 +30,11 @@ public class VehiculoService : IVehiculoService
 
     public StatusCode CanUploadImage(string modelName, string username)
     {
-        VehiculoDto? vehicle = _vehicleRepository.GetByName(modelName);
+        VehicleDto? vehicle = _vehicleRepository.GetByName(modelName);
         if (vehicle == null)
             return StatusCode.NotFound;
 
-        if (vehicle.UsuarioCreador != username)
+        if (vehicle.CreatorUsername != username)
             return StatusCode.OperationNotAllowed;
 
         return StatusCode.Ok;
@@ -45,32 +45,32 @@ public class VehiculoService : IVehiculoService
         string? previous = null;
         bool updated = _vehicleRepository.TryUpdate(modelName, v =>
         {
-            previous = v.RutaImagen;
-            v.RutaImagen = imagePath;
+            previous = v.ImagePath;
+            v.ImagePath = imagePath;
         });
 
         previousImagePath = previous;
         return updated ? StatusCode.Ok : StatusCode.NotFound;
     }
 
-    public StatusCode Modificar(string modelName, VehiculoDto datosNuevos, string usuarioSolicitante)
+    public StatusCode Update(string modelName, VehicleDto newData, string requestingUsername)
     {
-        VehiculoDto? vehicle = _vehicleRepository.GetByName(modelName);
+        VehicleDto? vehicle = _vehicleRepository.GetByName(modelName);
         if (vehicle == null)
             return StatusCode.NotFound;
 
-        if (vehicle.UsuarioCreador != usuarioSolicitante)
+        if (vehicle.CreatorUsername != requestingUsername)
             return StatusCode.OperationNotAllowed;
 
-        if (datosNuevos.Stock < vehicle.UnidadesReservadas)
+        if (newData.Stock < vehicle.ReservedUnits)
             return StatusCode.InvalidData;
 
         _vehicleRepository.TryUpdate(modelName, v =>
         {
-            v.Descripcion = datosNuevos.Descripcion;
-            v.Precio = datosNuevos.Precio;
-            v.FechaEntregaPrometida = datosNuevos.FechaEntregaPrometida;
-            v.Stock = datosNuevos.Stock;
+            v.Description = newData.Description;
+            v.Price = newData.Price;
+            v.PromisedDeliveryDate = newData.PromisedDeliveryDate;
+            v.Stock = newData.Stock;
         });
 
         return StatusCode.Ok;

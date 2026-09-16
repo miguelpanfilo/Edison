@@ -1,6 +1,6 @@
 namespace Edison.Server.Storage.Interfaces;
 
-public interface IImagenStorage
+public interface IImageStorage
 {
     string PathFor(string modelName, string extension);
 

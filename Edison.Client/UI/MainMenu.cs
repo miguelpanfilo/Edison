@@ -7,12 +7,12 @@ namespace Edison.Client.UI;
 public class MainMenu
 {
     private readonly AuthMenu _authMenu;
-    private readonly VehiculoMenu _vehicleMenu;
+    private readonly VehicleMenu _vehicleMenu;
 
     public MainMenu(ClienteTcp client)
     {
         _authMenu = new AuthMenu(client);
-        _vehicleMenu = new VehiculoMenu(new VehiculoClientService(client));
+        _vehicleMenu = new VehicleMenu(new VehicleClientService(client));
     }
 
     public void Show()
@@ -43,7 +43,7 @@ public class MainMenu
                 switch (Console.ReadLine())
                 {
                     case "1":  _vehicleMenu.ShowAdd(); break;
-                    case "2":  _vehicleMenu.ShowModificar(); break;
+                    case "2":  _vehicleMenu.ShowUpdate(); break;
                     case "3":
                     case "4":
                     case "5":

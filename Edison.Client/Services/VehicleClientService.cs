@@ -4,22 +4,22 @@ using Edison.Common.Protocol;
 
 namespace Edison.Client.Services;
 
-public class VehiculoClientService
+public class VehicleClientService
 {
     private readonly ClienteTcp _client;
 
-    public VehiculoClientService(ClienteTcp client)
+    public VehicleClientService(ClienteTcp client)
     {
         _client = client;
     }
 
-    public StatusCode Add(VehiculoDto vehicle)
+    public StatusCode Add(VehicleDto vehicle)
     {
         Message response = _client.SendAndReceive(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.AddVehicle,
-            Data = VehiculoCodec.EncodeAdd(vehicle)
+            Data = VehicleCodec.EncodeAdd(vehicle)
         });
 
         return ReadStatus(response);
@@ -33,7 +33,7 @@ public class VehiculoClientService
         {
             Header = "REQ",
             Cmd = CommandCode.UploadImage,
-            Data = VehiculoCodec.EncodeUploadImage(modelName, file.Extension, file.Length)
+            Data = VehicleCodec.EncodeUploadImage(modelName, file.Extension, file.Length)
         });
 
         using (FileStream source = file.OpenRead())
@@ -44,13 +44,13 @@ public class VehiculoClientService
         return ReadStatus(_client.Receive());
     }
 
-    public StatusCode Modificar(string modelName, VehiculoDto datos)
+    public StatusCode Update(string modelName, VehicleDto data)
     {
         Message response = _client.SendAndReceive(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.UpdateVehicle,
-            Data = VehiculoCodec.EncodeModificar(modelName, datos)
+            Data = VehicleCodec.EncodeUpdate(modelName, data)
         });
 
         return ReadStatus(response);

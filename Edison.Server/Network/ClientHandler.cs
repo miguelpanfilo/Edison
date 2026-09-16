@@ -12,13 +12,13 @@ public class ClientHandler
     private readonly Socket _socket;
     private readonly int _clientId;
     private readonly IAuthService _authService;
-    private readonly IVehiculoService _vehicleService;
-    private readonly IImagenStorage _imageStorage;
+    private readonly IVehicleService _vehicleService;
+    private readonly IImageStorage _imageStorage;
     private NetworkHelper? _network;
     private string? _authenticatedUsername;
 
     public ClientHandler(Socket socket, int clientId, IAuthService authService,
-                         IVehiculoService vehicleService, IImagenStorage imageStorage)
+                         IVehicleService vehicleService, IImageStorage imageStorage)
     {
         _socket = socket;
         _clientId = clientId;
@@ -111,10 +111,10 @@ public class ClientHandler
         if (!IsAuthenticated())
             return BuildResponse(CommandCode.AddVehicle, StatusCode.NotAuthenticated);
 
-        VehiculoDto vehicle;
+        VehicleDto vehicle;
         try
         {
-            vehicle = VehiculoCodec.DecodeAdd(new StringReader(request.Data));
+            vehicle = VehicleCodec.DecodeAdd(new StringReader(request.Data));
         }
         catch (FormatException)
         {
@@ -122,7 +122,7 @@ public class ClientHandler
         }
 
         StatusCode status = _vehicleService.Add(vehicle, _authenticatedUsername!);
-        Console.WriteLine($"Alta de modelo '{vehicle.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+        Console.WriteLine($"Alta de modelo '{vehicle.ModelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.AddVehicle, status);
     }
@@ -132,26 +132,26 @@ public class ClientHandler
         if (!IsAuthenticated())
             return BuildResponse(CommandCode.UpdateVehicle, StatusCode.NotAuthenticated);
 
-        VehiculoCodec.ModificacionVehiculo mod;
+        VehicleCodec.VehicleUpdate update;
         try
         {
-            mod = VehiculoCodec.DecodeModificar(new StringReader(request.Data));
+            update = VehicleCodec.DecodeUpdate(new StringReader(request.Data));
         }
         catch (FormatException)
         {
             return BuildResponse(CommandCode.UpdateVehicle, StatusCode.InvalidData);
         }
 
-        VehiculoDto datosNuevos = new VehiculoDto
+        VehicleDto newData = new VehicleDto
         {
-            Descripcion = mod.Descripcion,
-            Precio = mod.Precio,
-            FechaEntregaPrometida = mod.FechaEntregaPrometida,
-            Stock = mod.Stock
+            Description = update.Description,
+            Price = update.Price,
+            PromisedDeliveryDate = update.PromisedDeliveryDate,
+            Stock = update.Stock
         };
 
-        StatusCode status = _vehicleService.Modificar(mod.NombreModelo, datosNuevos, _authenticatedUsername!);
-        Console.WriteLine($"Modificación de '{mod.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+        StatusCode status = _vehicleService.Update(update.ModelName, newData, _authenticatedUsername!);
+        Console.WriteLine($"Modificación de '{update.ModelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.UpdateVehicle, status);
     }
@@ -160,10 +160,10 @@ public class ClientHandler
     {
         // El cliente ya mandó los bytes de la imagen detrás de la trama: aunque se rechace,
         // hay que consumirlos para que el stream quede alineado con la próxima trama.
-        VehiculoCodec.ImageUpload upload;
+        VehicleCodec.ImageUpload upload;
         try
         {
-            upload = VehiculoCodec.DecodeUploadImage(new StringReader(request.Data));
+            upload = VehicleCodec.DecodeUploadImage(new StringReader(request.Data));
         }
         catch (FormatException)
         {

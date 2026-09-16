@@ -5,12 +5,12 @@ using Edison.Common.Protocol;
 
 namespace Edison.Client.UI;
 
-public class VehiculoMenu
+public class VehicleMenu
 {
     private const string DateFormat = "dd/MM/yyyy";
-    private readonly VehiculoClientService _vehicleService;
+    private readonly VehicleClientService _vehicleService;
 
-    public VehiculoMenu(VehiculoClientService vehicleService)
+    public VehicleMenu(VehicleClientService vehicleService)
     {
         _vehicleService = vehicleService;
     }
@@ -58,12 +58,12 @@ public class VehiculoMenu
             validatedImagePath = imagePath;
         }
 
-        VehiculoDto vehicle = new VehiculoDto
+        VehicleDto vehicle = new VehicleDto
         {
-            NombreModelo = name,
-            Descripcion = description,
-            Precio = price,
-            FechaEntregaPrometida = deliveryDate,
+            ModelName = name,
+            Description = description,
+            Price = price,
+            PromisedDeliveryDate = deliveryDate,
             Stock = stock
         };
 
@@ -85,7 +85,7 @@ public class VehiculoMenu
             Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
     }
 
-    public void ShowModificar()
+    public void ShowUpdate()
     {
         Console.WriteLine("\n*** Modificar un modelo ***");
 
@@ -116,18 +116,18 @@ public class VehiculoMenu
             return;
         }
 
-        VehiculoDto datos = new VehiculoDto
+        VehicleDto data = new VehicleDto
         {
-            Descripcion = description,
-            Precio = price,
-            FechaEntregaPrometida = deliveryDate,
+            Description = description,
+            Price = price,
+            PromisedDeliveryDate = deliveryDate,
             Stock = stock
         };
 
-        StatusCode status = _vehicleService.Modificar(name, datos);
+        StatusCode status = _vehicleService.Update(name, data);
         if (status != StatusCode.Ok)
         {
-            MostrarErrorModificar(name, status);
+            ShowUpdateError(name, status);
             return;
         }
 
@@ -150,7 +150,7 @@ public class VehiculoMenu
             Console.WriteLine($"El modelo quedó modificado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
     }
 
-    private static void MostrarErrorModificar(string name, StatusCode status)
+    private static void ShowUpdateError(string name, StatusCode status)
     {
         switch (status)
         {

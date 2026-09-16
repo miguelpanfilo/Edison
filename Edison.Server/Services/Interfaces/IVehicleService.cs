@@ -3,13 +3,13 @@ using Edison.Common.Protocol;
 
 namespace Edison.Server.Services.Interfaces;
 
-public interface IVehiculoService
+public interface IVehicleService
 {
-    StatusCode Add(VehiculoDto vehicle, string creatorUsername);
+    StatusCode Add(VehicleDto vehicle, string creatorUsername);
 
     StatusCode CanUploadImage(string modelName, string username);
 
     StatusCode SetImage(string modelName, string imagePath, out string? previousImagePath);
 
-    StatusCode Modificar(string modelName, VehiculoDto datosNuevos, string usuarioSolicitante);
+    StatusCode Update(string modelName, VehicleDto newData, string requestingUsername);
 }
