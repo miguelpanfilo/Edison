@@ -8,5 +8,7 @@ public interface IVehicleRepository
 
     bool TryUpdate(string modelName, Action<VehicleDto> update);
 
+    bool TryRemove(string modelName, Func<VehicleDto, bool> predicate, out VehicleDto? removedVehicle);
+
     VehicleDto? GetByName(string modelName);
 }

@@ -44,7 +44,7 @@ public class MainMenu
                 {
                     case "1":  _vehicleMenu.ShowAdd(); break;
                     case "2":  _vehicleMenu.ShowUpdate(); break;
-                    case "3":
+                    case "3":  _vehicleMenu.ShowDelete(); break;
                     case "4":
                     case "5":
                     case "6":
