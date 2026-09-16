@@ -6,6 +6,7 @@ public static class ServerConfig
 {
     private const int DefaultPort = 5000;
     private const string DefaultImagesFolder = "Imagenes";
+    private const int DefaultReservationConfirmationSeconds = 10;
 
     public static int Port
     {
@@ -22,6 +23,15 @@ public static class ServerConfig
         {
             string? value = ConfigurationManager.AppSettings["CarpetaImagenes"];
             return string.IsNullOrWhiteSpace(value) ? DefaultImagesFolder : value;
+        }
+    }
+
+    public static int ReservationConfirmationSeconds
+    {
+        get
+        {
+            string? value = ConfigurationManager.AppSettings["TiempoConfirmacionReservaSegundos"];
+            return int.TryParse(value, out int seconds) ? seconds : DefaultReservationConfirmationSeconds;
         }
     }
 }
