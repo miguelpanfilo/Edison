@@ -150,6 +150,48 @@ public class VehicleMenu
             Console.WriteLine($"El modelo quedó modificado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
     }
 
+    public void ShowDelete()
+    {
+        Console.WriteLine("\n*** Dar de baja un modelo ***");
+
+        string name = ReadText("Nombre del modelo a eliminar: ");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Console.WriteLine("El nombre no puede estar vacío.");
+            return;
+        }
+
+        string confirmation = ReadText($"¿Confirma eliminar '{name}'? (S/N): ");
+        if (!string.Equals(confirmation, "S", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Operación cancelada.");
+            return;
+        }
+
+        StatusCode status = _vehicleService.Delete(name);
+        switch (status)
+        {
+            case StatusCode.Ok:
+                Console.WriteLine($"Modelo '{name}' eliminado correctamente.");
+                break;
+            case StatusCode.NotFound:
+                Console.WriteLine($"Error: no se encontró el modelo '{name}'.");
+                break;
+            case StatusCode.OperationNotAllowed:
+                Console.WriteLine("Error: solo el creador puede eliminar un modelo sin reservas activas.");
+                break;
+            case StatusCode.NotAuthenticated:
+                Console.WriteLine("Error: debe iniciar sesión para eliminar un modelo.");
+                break;
+            case StatusCode.InvalidData:
+                Console.WriteLine("Error: el servidor rechazó el nombre del modelo.");
+                break;
+            default:
+                Console.WriteLine($"Error inesperado (código {(int)status:D2}).");
+                break;
+        }
+    }
+
     private static void ShowUpdateError(string name, StatusCode status)
     {
         switch (status)

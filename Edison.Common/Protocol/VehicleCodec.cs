@@ -65,4 +65,14 @@ public static class VehicleCodec
     }
 
     public record VehicleUpdate(string ModelName, string Description, int Price, DateTime PromisedDeliveryDate, int Stock);
+
+    public static string EncodeDelete(string modelName)
+    {
+        return FieldEncoder.EncodeText(modelName);
+    }
+
+    public static string DecodeDelete(StringReader reader)
+    {
+        return FieldDecoder.DecodeText(reader);
+    }
 }

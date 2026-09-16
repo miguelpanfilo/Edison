@@ -32,6 +32,22 @@ public class VehicleRepository : IVehicleRepository
         }
     }
 
+    public bool TryRemove(string modelName, Func<VehicleDto, bool> predicate, out VehicleDto? removedVehicle)
+    {
+        lock (_lock)
+        {
+            if (!_vehicles.TryGetValue(modelName, out var vehicle) || !predicate(vehicle))
+            {
+                removedVehicle = null;
+                return false;
+            }
+
+            removedVehicle = Copy(vehicle);
+            _vehicles.Remove(modelName);
+            return true;
+        }
+    }
+
     public VehicleDto? GetByName(string modelName)
     {
         lock (_lock)

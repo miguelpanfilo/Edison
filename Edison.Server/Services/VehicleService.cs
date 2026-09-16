@@ -2,16 +2,19 @@ using Edison.Common.Models;
 using Edison.Common.Protocol;
 using Edison.Server.Persistence.Interfaces;
 using Edison.Server.Services.Interfaces;
+using Edison.Server.Storage.Interfaces;
 
 namespace Edison.Server.Services;
 
 public class VehicleService : IVehicleService
 {
     private readonly IVehicleRepository _vehicleRepository;
+    private readonly IImageStorage _imageStorage;
 
-    public VehicleService(IVehicleRepository vehicleRepository)
+    public VehicleService(IVehicleRepository vehicleRepository, IImageStorage imageStorage)
     {
         _vehicleRepository = vehicleRepository;
+        _imageStorage = imageStorage;
     }
 
     public StatusCode Add(VehicleDto vehicle, string creatorUsername)
@@ -74,5 +77,41 @@ public class VehicleService : IVehicleService
         });
 
         return StatusCode.Ok;
+    }
+
+    public StatusCode Delete(string modelName, string requestingUsername)
+    {
+        if (string.IsNullOrWhiteSpace(modelName))
+            return StatusCode.InvalidData;
+
+        VehicleDto? vehicle = _vehicleRepository.GetByName(modelName);
+        if (vehicle == null)
+            return StatusCode.NotFound;
+
+        if (vehicle.CreatorUsername != requestingUsername || vehicle.ReservedUnits > 0)
+            return StatusCode.OperationNotAllowed;
+
+        bool removed = _vehicleRepository.TryRemove(
+            modelName,
+            current => current.CreatorUsername == requestingUsername && current.ReservedUnits == 0,
+            out VehicleDto? removedVehicle);
+
+        if (!removed)
+            return _vehicleRepository.GetByName(modelName) == null
+                ? StatusCode.NotFound
+                : StatusCode.OperationNotAllowed;
+
+        if (removedVehicle?.ImagePath == null)
+            return StatusCode.Ok;
+
+        try
+        {
+            _imageStorage.Delete(removedVehicle.ImagePath);
+            return StatusCode.Ok;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return StatusCode.InternalError;
+        }
     }
 }

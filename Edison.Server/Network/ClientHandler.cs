@@ -49,6 +49,7 @@ public class ClientHandler
                     CommandCode.Logout => HandleLogout(request),
                     CommandCode.AddVehicle => HandleAddVehicle(request),
                     CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
+                    CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
                     CommandCode.UploadImage => HandleUploadImage(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
@@ -219,6 +220,27 @@ public class ClientHandler
         return BuildResponse(CommandCode.UploadImage, status);
     }
 
+    private Message HandleDeleteVehicle(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.DeleteVehicle, StatusCode.NotAuthenticated);
+
+        string modelName;
+        try
+        {
+            modelName = VehicleCodec.DecodeDelete(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.DeleteVehicle, StatusCode.InvalidData);
+        }
+
+        StatusCode status = _vehicleService.Delete(modelName, _authenticatedUsername!);
+        Console.WriteLine($"Baja de modelo '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+
+        return BuildResponse(CommandCode.DeleteVehicle, status);
+    }
+
     private bool IsAuthenticated()
     {
         return _authenticatedUsername != null;
@@ -251,6 +273,7 @@ public class ClientHandler
             case CommandCode.Logout: return "solicita cerrar sesión";
             case CommandCode.AddVehicle: return "solicita dar de alta un modelo";
             case CommandCode.UpdateVehicle: return "solicita modificar un modelo";
+            case CommandCode.DeleteVehicle: return "solicita dar de baja un modelo";
             case CommandCode.UploadImage: return "envía la imagen de un modelo";
             default:return cmd.ToString();
         }

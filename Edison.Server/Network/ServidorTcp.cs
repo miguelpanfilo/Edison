@@ -19,8 +19,8 @@ public class ServidorTcp
         IAuthService authService = new AuthService(userRepository);
 
         VehicleRepository vehicleRepository = new VehicleRepository();
-        IVehicleService vehicleService = new VehicleService(vehicleRepository);
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
+        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
 
         _listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         IPEndPoint endpoint = new IPEndPoint(IPAddress.Any, port);
