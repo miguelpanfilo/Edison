@@ -48,6 +48,7 @@ public class ClientHandler
                     CommandCode.Login => HandleLogin(request),
                     CommandCode.Logout => HandleLogout(request),
                     CommandCode.AddVehicle => HandleAddVehicle(request),
+                    CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
                     CommandCode.UploadImage => HandleUploadImage(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
@@ -124,6 +125,35 @@ public class ClientHandler
         Console.WriteLine($"Alta de modelo '{vehiculo.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.AddVehicle, status);
+    }
+
+    private Message HandleUpdateVehicle(Message request)
+    {
+        if (!EstaAutenticado())
+            return BuildResponse(CommandCode.UpdateVehicle, StatusCode.NotAuthenticated);
+
+        VehiculoCodec.ModificacionVehiculo mod;
+        try
+        {
+            mod = VehiculoCodec.DecodeModificar(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.UpdateVehicle, StatusCode.InvalidData);
+        }
+
+        VehiculoDto datosNuevos = new VehiculoDto
+        {
+            Descripcion = mod.Descripcion,
+            Precio = mod.Precio,
+            FechaEntregaPrometida = mod.FechaEntregaPrometida,
+            Stock = mod.Stock
+        };
+
+        StatusCode status = _vehiculoService.Modificar(mod.NombreModelo, datosNuevos, _authenticatedUsername!);
+        Console.WriteLine($"Modificación de '{mod.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+
+        return BuildResponse(CommandCode.UpdateVehicle, status);
     }
 
     private Message HandleUploadImage(Message request)
@@ -215,6 +245,7 @@ public class ClientHandler
             case CommandCode.Login: return "solicita iniciar sesión";
             case CommandCode.Logout: return "solicita cerrar sesión";
             case CommandCode.AddVehicle: return "solicita dar de alta un modelo";
+            case CommandCode.UpdateVehicle: return "solicita modificar un modelo";
             case CommandCode.UploadImage: return "envía la imagen de un modelo";
             default:return cmd.ToString();
         }

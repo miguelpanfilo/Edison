@@ -43,7 +43,7 @@ public class MainMenu
                 switch (Console.ReadLine())
                 {
                     case "1":  _vehiculoMenu.ShowAlta(); break;
-                    case "2":
+                    case "2":  _vehiculoMenu.ShowModificar(); break;
                     case "3":
                     case "4":
                     case "5":

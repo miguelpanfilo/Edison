@@ -85,6 +85,93 @@ public class VehiculoMenu
             Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)statusImagen:D2}).");
     }
 
+    public void ShowModificar()
+    {
+        Console.WriteLine("\n*** Modificar un modelo ***");
+
+        string nombre = LeerTexto("Nombre del modelo a modificar: ");
+        if (string.IsNullOrWhiteSpace(nombre))
+        {
+            Console.WriteLine("El nombre no puede estar vacío.");
+            return;
+        }
+
+        string descripcion = LeerTexto("Nueva descripción: ");
+
+        if (!LeerEntero("Nuevo precio: ", minimo: 1, out int precio))
+        {
+            Console.WriteLine("El precio debe ser un número entero mayor a 0.");
+            return;
+        }
+
+        if (!LeerFecha($"Nueva fecha de entrega ({FormatoFecha}): ", out DateTime fechaEntrega))
+        {
+            Console.WriteLine($"La fecha debe tener el formato {FormatoFecha}.");
+            return;
+        }
+
+        if (!LeerEntero("Nuevo stock: ", minimo: 0, out int stock))
+        {
+            Console.WriteLine("El stock debe ser un número entero mayor o igual a 0.");
+            return;
+        }
+
+        VehiculoDto datos = new VehiculoDto
+        {
+            Descripcion = descripcion,
+            Precio = precio,
+            FechaEntregaPrometida = fechaEntrega,
+            Stock = stock
+        };
+
+        StatusCode status = _vehiculoService.Modificar(nombre, datos);
+        if (status != StatusCode.Ok)
+        {
+            MostrarErrorModificar(nombre, status);
+            return;
+        }
+
+        Console.WriteLine($"Modelo '{nombre}' modificado correctamente.");
+
+        string rutaImagen = LeerTexto("Ruta de la nueva imagen (Enter para omitir): ");
+        if (string.IsNullOrWhiteSpace(rutaImagen))
+            return;
+
+        if (!File.Exists(rutaImagen))
+        {
+            Console.WriteLine($"No se encontró el archivo '{rutaImagen}'.");
+            return;
+        }
+
+        StatusCode statusImagen = _vehiculoService.SubirImagen(nombre, rutaImagen);
+        if (statusImagen == StatusCode.Ok)
+            Console.WriteLine("Imagen actualizada correctamente.");
+        else
+            Console.WriteLine($"El modelo quedó modificado, pero la imagen no se pudo subir (código {(int)statusImagen:D2}).");
+    }
+
+    private static void MostrarErrorModificar(string nombre, StatusCode status)
+    {
+        switch (status)
+        {
+            case StatusCode.NotFound:
+                Console.WriteLine($"Error: no se encontró el modelo '{nombre}'.");
+                break;
+            case StatusCode.OperationNotAllowed:
+                Console.WriteLine($"Error: solo el creador del modelo puede modificarlo (código {(int)status:D2}).");
+                break;
+            case StatusCode.InvalidData:
+                Console.WriteLine("Error: el nuevo stock es menor que las reservas existentes.");
+                break;
+            case StatusCode.NotAuthenticated:
+                Console.WriteLine("Error: debe iniciar sesión para modificar un modelo.");
+                break;
+            default:
+                Console.WriteLine($"Error inesperado (código {(int)status:D2}).");
+                break;
+        }
+    }
+
     private static void MostrarErrorAlta(string nombre, StatusCode status)
     {
         switch (status)

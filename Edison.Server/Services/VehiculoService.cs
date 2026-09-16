@@ -45,4 +45,27 @@ public class VehiculoService : IVehiculoService
         bool actualizado = _vehiculoRepository.TryUpdate(nombreModelo, v => v.RutaImagen = rutaImagen);
         return actualizado ? StatusCode.Ok : StatusCode.NotFound;
     }
+
+    public StatusCode Modificar(string nombreModelo, VehiculoDto datosNuevos, string usuarioSolicitante)
+    {
+        VehiculoDto? vehiculo = _vehiculoRepository.GetByNombre(nombreModelo);
+        if (vehiculo == null)
+            return StatusCode.NotFound;
+
+        if (vehiculo.UsuarioCreador != usuarioSolicitante)
+            return StatusCode.OperationNotAllowed;
+
+        if (datosNuevos.Stock < vehiculo.UnidadesReservadas)
+            return StatusCode.InvalidData;
+
+        _vehiculoRepository.TryUpdate(nombreModelo, v =>
+        {
+            v.Descripcion = datosNuevos.Descripcion;
+            v.Precio = datosNuevos.Precio;
+            v.FechaEntregaPrometida = datosNuevos.FechaEntregaPrometida;
+            v.Stock = datosNuevos.Stock;
+        });
+
+        return StatusCode.Ok;
+    }
 }

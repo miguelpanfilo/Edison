@@ -5,7 +5,7 @@ namespace Edison.Server.Persistence;
 
 public class VehiculoRepository : IVehiculoRepository
 {
-    private readonly Dictionary<string, VehiculoDto> _vehiculos = new();
+    private readonly Dictionary<string, VehiculoDto> _vehiculos = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
 
     public bool TryAdd(VehiculoDto vehiculo)
