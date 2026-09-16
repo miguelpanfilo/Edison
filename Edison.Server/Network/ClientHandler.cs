@@ -181,15 +181,17 @@ public class ClientHandler
             return BuildResponse(CommandCode.UploadImage, status);
         }
 
+        // Se recibe en un archivo temporal: si el envío se corta, la imagen anterior del modelo queda intacta.
         string ruta = _imagenStorage.RutaPara(subida.NombreModelo, subida.Extension);
+        string rutaTemporal = ruta + ".tmp";
         FileStream archivo;
         try
         {
-            archivo = new FileStream(ruta, FileMode.Create, FileAccess.Write);
+            archivo = new FileStream(rutaTemporal, FileMode.Create, FileAccess.Write);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.WriteLine($"No se pudo crear '{ruta}': {ex.Message}");
+            Console.WriteLine($"No se pudo crear '{rutaTemporal}': {ex.Message}");
             FileTransfer.Discard(_network!, subida.TamanoEnBytes);
             return BuildResponse(CommandCode.UploadImage, StatusCode.InternalError);
         }
@@ -203,12 +205,16 @@ public class ClientHandler
         }
         catch (SocketException)
         {
-            Console.WriteLine($"Imagen '{ruta}' incompleta, se elimina.");
-            _imagenStorage.Eliminar(ruta);
+            Console.WriteLine($"Imagen '{rutaTemporal}' incompleta, se elimina.");
+            _imagenStorage.Eliminar(rutaTemporal);
             throw;
         }
 
-        status = _vehiculoService.AsociarImagen(subida.NombreModelo, ruta);
+        File.Move(rutaTemporal, ruta, overwrite: true);
+        status = _vehiculoService.AsociarImagen(subida.NombreModelo, ruta, out string? rutaAnterior);
+        if (rutaAnterior != null && rutaAnterior != ruta)
+            _imagenStorage.Eliminar(rutaAnterior);
+
         Console.WriteLine($"Imagen de '{subida.NombreModelo}' guardada en '{ruta}' ({subida.TamanoEnBytes} bytes). Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.UploadImage, status);

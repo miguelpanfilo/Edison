@@ -40,9 +40,16 @@ public class VehiculoService : IVehiculoService
         return StatusCode.Ok;
     }
 
-    public StatusCode AsociarImagen(string nombreModelo, string rutaImagen)
+    public StatusCode AsociarImagen(string nombreModelo, string rutaImagen, out string? rutaAnterior)
     {
-        bool actualizado = _vehiculoRepository.TryUpdate(nombreModelo, v => v.RutaImagen = rutaImagen);
+        string? anterior = null;
+        bool actualizado = _vehiculoRepository.TryUpdate(nombreModelo, v =>
+        {
+            anterior = v.RutaImagen;
+            v.RutaImagen = rutaImagen;
+        });
+
+        rutaAnterior = anterior;
         return actualizado ? StatusCode.Ok : StatusCode.NotFound;
     }
 
