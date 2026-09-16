@@ -56,6 +56,18 @@ public class VehicleClientService
         return ReadStatus(response);
     }
 
+    public StatusCode Delete(string modelName)
+    {
+        Message response = _client.SendAndReceive(new Message
+        {
+            Header = "REQ",
+            Cmd = CommandCode.DeleteVehicle,
+            Data = VehicleCodec.EncodeDelete(modelName)
+        });
+
+        return ReadStatus(response);
+    }
+
     private static StatusCode ReadStatus(Message response)
     {
         return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));

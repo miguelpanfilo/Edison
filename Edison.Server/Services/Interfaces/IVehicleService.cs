@@ -12,4 +12,6 @@ public interface IVehicleService
     StatusCode SetImage(string modelName, string imagePath, out string? previousImagePath);
 
     StatusCode Update(string modelName, VehicleDto newData, string requestingUsername);
+
+    StatusCode Delete(string modelName, string requestingUsername);
 }
