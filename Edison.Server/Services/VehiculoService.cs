@@ -66,6 +66,10 @@ public class VehiculoService : IVehiculoService
             v.Stock = datosNuevos.Stock;
         });
 
+        VehiculoDto? actualizado = _vehiculoRepository.GetByNombre(nombreModelo);
+        if (actualizado != null)
+            Console.WriteLine($"[DEBUG] '{actualizado.NombreModelo}' → Precio: {actualizado.Precio}, Stock: {actualizado.Stock}, Descripcion: '{actualizado.Descripcion}', Fecha: {actualizado.FechaEntregaPrometida:dd/MM/yyyy}");
+
         return StatusCode.Ok;
     }
 }
