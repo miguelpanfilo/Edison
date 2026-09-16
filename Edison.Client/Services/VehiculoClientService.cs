@@ -44,6 +44,18 @@ public class VehiculoClientService
         return LeerStatus(_client.Receive());
     }
 
+    public StatusCode Modificar(string nombreModelo, VehiculoDto datos)
+    {
+        Message response = _client.SendAndReceive(new Message
+        {
+            Header = "REQ",
+            Cmd = CommandCode.UpdateVehicle,
+            Data = VehiculoCodec.EncodeModificar(nombreModelo, datos)
+        });
+
+        return LeerStatus(response);
+    }
+
     private static StatusCode LeerStatus(Message response)
     {
         return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
