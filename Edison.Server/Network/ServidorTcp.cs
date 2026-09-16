@@ -13,28 +13,28 @@ public class ServidorTcp
     private Socket? _listener;
     private int _clientCount = 0;
 
-    public void Start(int port, string carpetaImagenes)
+    public void Start(int port, string imagesFolder)
     {
         UserRepository userRepository = new UserRepository();
         IAuthService authService = new AuthService(userRepository);
 
-        VehiculoRepository vehiculoRepository = new VehiculoRepository();
-        IVehiculoService vehiculoService = new VehiculoService(vehiculoRepository);
-        IImagenStorage imagenStorage = new ImagenStorage(carpetaImagenes);
+        VehicleRepository vehicleRepository = new VehicleRepository();
+        IVehicleService vehicleService = new VehicleService(vehicleRepository);
+        IImageStorage imageStorage = new ImageStorage(imagesFolder);
 
         _listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         IPEndPoint endpoint = new IPEndPoint(IPAddress.Any, port);
         _listener.Bind(endpoint);
         _listener.Listen(10);
 
-        Console.WriteLine($"Servidor escuchando en puerto {port}. Imágenes en '{Path.GetFullPath(carpetaImagenes)}'.");
+        Console.WriteLine($"Servidor escuchando en puerto {port}. Imágenes en '{Path.GetFullPath(imagesFolder)}'.");
 
         while (true)
         {
             Socket clientSocket = _listener.Accept();
             int clientId = Interlocked.Increment(ref _clientCount);
 
-            ClientHandler handler = new ClientHandler(clientSocket, clientId, authService, vehiculoService, imagenStorage);
+            ClientHandler handler = new ClientHandler(clientSocket, clientId, authService, vehicleService, imageStorage);
             Thread thread = new Thread(handler.Handle);
             thread.Start();
         }
