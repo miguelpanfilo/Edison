@@ -181,7 +181,6 @@ public class ClientHandler
             return BuildResponse(CommandCode.UploadImage, status);
         }
 
-        // Se recibe en un archivo temporal: si el envío se corta, la imagen anterior del modelo queda intacta.
         string ruta = _imagenStorage.RutaPara(subida.NombreModelo, subida.Extension);
         string rutaTemporal = ruta + ".tmp";
         FileStream archivo;
