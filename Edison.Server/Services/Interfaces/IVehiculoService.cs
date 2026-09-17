@@ -12,4 +12,8 @@ public interface IVehiculoService
     StatusCode AsociarImagen(string nombreModelo, string rutaImagen);
 
     StatusCode Modificar(string nombreModelo, VehiculoDto datosNuevos, string usuarioSolicitante);
+
+    IReadOnlyList<VehiculoDto> Listar();
+
+    IReadOnlyList<VehiculoDto> Filtrar(FiltroVehiculo filtro);
 }

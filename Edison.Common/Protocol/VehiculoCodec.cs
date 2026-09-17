@@ -1,3 +1,4 @@
+using System.Text;
 using Edison.Common.Models;
 
 namespace Edison.Common.Protocol;
@@ -65,4 +66,62 @@ public static class VehiculoCodec
     }
 
     public record ModificacionVehiculo(string NombreModelo, string Descripcion, int Precio, DateTime FechaEntregaPrometida, int Stock);
+
+    public static string EncodeFiltro(FiltroVehiculo filtro)
+    {
+        return FieldEncoder.EncodeText(filtro.Nombre)
+             + FieldEncoder.EncodeInt(filtro.PrecioMinimo, PrecioWidth)
+             + FieldEncoder.EncodeInt(filtro.PrecioMaximo, PrecioWidth)
+             + FieldEncoder.EncodeInt(filtro.SoloDisponibles ? 1 : 0, 1);
+    }
+
+    public static FiltroVehiculo DecodeFiltro(StringReader reader)
+    {
+        return new FiltroVehiculo
+        {
+            Nombre = FieldDecoder.DecodeText(reader),
+            PrecioMinimo = FieldDecoder.DecodeInt(reader),
+            PrecioMaximo = FieldDecoder.DecodeInt(reader),
+            SoloDisponibles = FieldDecoder.DecodeInt(reader) == 1
+        };
+    }
+
+    public static string EncodeListaVehiculos(IReadOnlyList<VehiculoDto> vehiculos)
+    {
+        StringBuilder sb = new StringBuilder();
+        sb.Append(FieldEncoder.EncodeInt(vehiculos.Count, 4));
+        foreach (VehiculoDto v in vehiculos)
+        {
+            sb.Append(FieldEncoder.EncodeText(v.NombreModelo));
+            sb.Append(FieldEncoder.EncodeText(v.Descripcion));
+            sb.Append(FieldEncoder.EncodeInt(v.Precio, PrecioWidth));
+            sb.Append(FieldEncoder.EncodeDate(v.FechaEntregaPrometida));
+            sb.Append(FieldEncoder.EncodeInt(v.Stock, StockWidth));
+            sb.Append(FieldEncoder.EncodeInt(v.UnidadesReservadas, StockWidth));
+            sb.Append(FieldEncoder.EncodeText(v.UsuarioCreador));
+            sb.Append(FieldEncoder.EncodeText(v.RutaImagen ?? string.Empty));
+        }
+        return sb.ToString();
+    }
+
+    public static List<VehiculoDto> DecodeListaVehiculos(StringReader reader)
+    {
+        int count = FieldDecoder.DecodeInt(reader);
+        List<VehiculoDto> lista = new List<VehiculoDto>(count);
+        for (int i = 0; i < count; i++)
+        {
+            lista.Add(new VehiculoDto
+            {
+                NombreModelo = FieldDecoder.DecodeText(reader),
+                Descripcion = FieldDecoder.DecodeText(reader),
+                Precio = FieldDecoder.DecodeInt(reader),
+                FechaEntregaPrometida = FieldDecoder.DecodeDate(reader),
+                Stock = FieldDecoder.DecodeInt(reader),
+                UnidadesReservadas = FieldDecoder.DecodeInt(reader),
+                UsuarioCreador = FieldDecoder.DecodeText(reader),
+                RutaImagen = FieldDecoder.DecodeText(reader)
+            });
+        }
+        return lista;
+    }
 }

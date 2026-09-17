@@ -68,4 +68,25 @@ public class VehiculoService : IVehiculoService
 
         return StatusCode.Ok;
     }
+
+    public IReadOnlyList<VehiculoDto> Listar() => Filtrar(new FiltroVehiculo());
+
+    public IReadOnlyList<VehiculoDto> Filtrar(FiltroVehiculo filtro)
+    {
+        IEnumerable<VehiculoDto> resultado = _vehiculoRepository.GetAll();
+
+        if (!string.IsNullOrWhiteSpace(filtro.Nombre))
+            resultado = resultado.Where(v => v.NombreModelo.Contains(filtro.Nombre, StringComparison.OrdinalIgnoreCase));
+
+        if (filtro.PrecioMinimo > 0)
+            resultado = resultado.Where(v => v.Precio >= filtro.PrecioMinimo);
+
+        if (filtro.PrecioMaximo > 0)
+            resultado = resultado.Where(v => v.Precio <= filtro.PrecioMaximo);
+
+        if (filtro.SoloDisponibles)
+            resultado = resultado.Where(v => v.Stock - v.UnidadesReservadas > 0);
+
+        return resultado.ToList();
+    }
 }
