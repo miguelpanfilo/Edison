@@ -9,7 +9,7 @@ public class MainMenu
     private readonly AuthMenu _authMenu;
     private readonly VehicleMenu _vehicleMenu;
 
-    public MainMenu(ClienteTcp client)
+    public MainMenu(TcpClient client)
     {
         _authMenu = new AuthMenu(client);
         _vehicleMenu = new VehicleMenu(new VehicleClientService(client));
