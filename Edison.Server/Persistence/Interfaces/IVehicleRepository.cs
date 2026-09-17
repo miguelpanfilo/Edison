@@ -11,4 +11,6 @@ public interface IVehicleRepository
     bool TryRemove(string modelName, Func<VehicleDto, bool> predicate, out VehicleDto? removedVehicle);
 
     VehicleDto? GetByName(string modelName);
+
+    bool TryReserveUnit(string modelName);
 }
