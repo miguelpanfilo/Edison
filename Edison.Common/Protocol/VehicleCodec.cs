@@ -75,4 +75,64 @@ public static class VehicleCodec
     {
         return FieldDecoder.DecodeText(reader);
     }
+
+    public static string EncodeGetVehicleRequest(string modelName)
+    {
+        return FieldEncoder.EncodeText(modelName);
+    }
+
+    public static string DecodeGetVehicleRequest(StringReader reader)
+    {
+        return FieldDecoder.DecodeText(reader);
+    }
+
+    public static string EncodeVehicleDetail(VehicleDto vehicle)
+    {
+        int availableUnits = vehicle.Stock - vehicle.ReservedUnits;
+        return FieldEncoder.EncodeText(vehicle.ModelName)
+             + FieldEncoder.EncodeText(vehicle.Description)
+             + FieldEncoder.EncodeInt(vehicle.Price, PriceWidth)
+             + FieldEncoder.EncodeDate(vehicle.PromisedDeliveryDate)
+             + FieldEncoder.EncodeInt(vehicle.Stock, StockWidth)
+             + FieldEncoder.EncodeInt(availableUnits, StockWidth)
+             + FieldEncoder.EncodeText(vehicle.CreatorUsername)
+             + FieldEncoder.EncodeInt(vehicle.ImagePath != null ? 1 : 0, 1);
+    }
+
+    public static VehicleDetail DecodeVehicleDetail(StringReader reader)
+    {
+        return new VehicleDetail(
+            ModelName: FieldDecoder.DecodeText(reader),
+            Description: FieldDecoder.DecodeText(reader),
+            Price: FieldDecoder.DecodeInt(reader),
+            PromisedDeliveryDate: FieldDecoder.DecodeDate(reader),
+            Stock: FieldDecoder.DecodeInt(reader),
+            AvailableUnits: FieldDecoder.DecodeInt(reader),
+            CreatorUsername: FieldDecoder.DecodeText(reader),
+            HasImage: FieldDecoder.DecodeInt(reader) == 1);
+    }
+
+    public record VehicleDetail(
+        string ModelName,
+        string Description,
+        int Price,
+        DateTime PromisedDeliveryDate,
+        int Stock,
+        int AvailableUnits,
+        string CreatorUsername,
+        bool HasImage);
+
+    public static string EncodeDownloadImageMeta(string extension, long sizeInBytes)
+    {
+        return FieldEncoder.EncodeText(extension) + FieldEncoder.EncodeLong(sizeInBytes);
+    }
+
+    public static DownloadImageMeta DecodeDownloadImageMeta(StringReader reader)
+    {
+        return new DownloadImageMeta(
+            Extension:   FieldDecoder.DecodeText(reader),
+            SizeInBytes: FieldDecoder.DecodeLong(reader));
+    }
+
+    public record DownloadImageMeta(string Extension, long SizeInBytes);
 }

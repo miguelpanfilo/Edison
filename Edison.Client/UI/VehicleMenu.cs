@@ -192,6 +192,76 @@ public class VehicleMenu
         }
     }
 
+    public void ShowDetail()
+    {
+        Console.WriteLine("\n*** Consultar detalle de un modelo ***");
+
+        string name = ReadText("Nombre del modelo: ");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Console.WriteLine("El nombre no puede estar vacío.");
+            return;
+        }
+
+        var (status, detail) = _vehicleService.GetDetail(name);
+        if (status != StatusCode.Ok)
+        {
+            switch (status)
+            {
+                case StatusCode.NotFound:
+                    Console.WriteLine($"Error: no se encontró el modelo '{name}'.");
+                    break;
+                case StatusCode.InvalidData:
+                    Console.WriteLine("Error: el servidor rechazó el nombre del modelo.");
+                    break;
+                default:
+                    Console.WriteLine($"Error inesperado (código {(int)status:D2}).");
+                    break;
+            }
+            return;
+        }
+
+        Console.WriteLine($"\nModelo:               {detail!.ModelName}");
+        Console.WriteLine($"Descripción:          {detail.Description}");
+        Console.WriteLine($"Precio:               ${detail.Price}");
+        Console.WriteLine($"Entrega prometida:    {detail.PromisedDeliveryDate:dd/MM/yyyy}");
+        Console.WriteLine($"Stock total:          {detail.Stock}");
+        Console.WriteLine($"Unidades disponibles: {detail.AvailableUnits}");
+        Console.WriteLine($"Creador:              {detail.CreatorUsername}");
+        Console.WriteLine($"Imagen disponible:    {(detail.HasImage ? "Sí" : "No")}");
+
+        if (!detail.HasImage)
+            return;
+
+        string download = ReadText("\n¿Desea descargar la imagen? (S/N): ");
+        if (!string.Equals(download, "S", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        string folder = ReadText("Carpeta de destino (Enter para directorio actual): ");
+        if (string.IsNullOrWhiteSpace(folder))
+            folder = Directory.GetCurrentDirectory();
+
+        if (!Directory.Exists(folder))
+        {
+            Console.WriteLine($"Error: la carpeta '{folder}' no existe.");
+            return;
+        }
+
+        var (dlStatus, savedPath) = _vehicleService.DownloadImage(name, folder);
+        switch (dlStatus)
+        {
+            case StatusCode.Ok:
+                Console.WriteLine($"Imagen guardada en '{savedPath}'.");
+                break;
+            case StatusCode.NotFound:
+                Console.WriteLine("Error: la imagen no está disponible en el servidor.");
+                break;
+            default:
+                Console.WriteLine($"Error al descargar (código {(int)dlStatus:D2}).");
+                break;
+        }
+    }
+
     private static void ShowUpdateError(string name, StatusCode status)
     {
         switch (status)

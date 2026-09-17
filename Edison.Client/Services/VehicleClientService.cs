@@ -68,6 +68,47 @@ public class VehicleClientService
         return ReadStatus(response);
     }
 
+    public (StatusCode Status, VehicleCodec.VehicleDetail? Detail) GetDetail(string modelName)
+    {
+        Message response = _client.SendAndReceive(new Message
+        {
+            Header = "REQ",
+            Cmd = CommandCode.GetVehicle,
+            Data = VehicleCodec.EncodeGetVehicleRequest(modelName)
+        });
+
+        StringReader sr = new StringReader(response.Data);
+        StatusCode status = (StatusCode)FieldDecoder.DecodeInt(sr);
+        if (status != StatusCode.Ok)
+            return (status, null);
+
+        return (StatusCode.Ok, VehicleCodec.DecodeVehicleDetail(sr));
+    }
+
+    public (StatusCode Status, string? SavedPath) DownloadImage(string modelName, string destinationFolder)
+    {
+        _client.Send(new Message
+        {
+            Header = "REQ",
+            Cmd = CommandCode.DownloadImage,
+            Data = VehicleCodec.EncodeGetVehicleRequest(modelName)
+        });
+
+        Message response = _client.Receive();
+        StringReader sr = new StringReader(response.Data);
+        StatusCode status = (StatusCode)FieldDecoder.DecodeInt(sr);
+        if (status != StatusCode.Ok)
+            return (status, null);
+
+        VehicleCodec.DownloadImageMeta meta = VehicleCodec.DecodeDownloadImageMeta(sr);
+        string savePath = Path.Combine(destinationFolder, modelName + meta.Extension);
+
+        using FileStream dest = new FileStream(savePath, FileMode.Create, FileAccess.Write);
+        _client.ReceiveStream(dest, meta.SizeInBytes);
+
+        return (StatusCode.Ok, savePath);
+    }
+
     private static StatusCode ReadStatus(Message response)
     {
         return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
