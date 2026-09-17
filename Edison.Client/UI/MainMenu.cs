@@ -1,6 +1,7 @@
 using Edison.Client.Network;
 using Edison.Client.Services;
 using Edison.Client.Session;
+using Edison.Common.Protocol;
 
 namespace Edison.Client.UI;
 
@@ -8,11 +9,13 @@ public class MainMenu
 {
     private readonly AuthMenu _authMenu;
     private readonly VehicleMenu _vehicleMenu;
+    private readonly ReservationMenu _reservationMenu;
 
     public MainMenu(TcpClient client)
     {
         _authMenu = new AuthMenu(client);
         _vehicleMenu = new VehicleMenu(new VehicleClientService(client));
+        _reservationMenu = new ReservationMenu(new ReservationClientService(client));
     }
 
     public void Show()
@@ -47,7 +50,8 @@ public class MainMenu
                     case "3":  _vehicleMenu.ShowDelete(); break;
                     case "5":  _vehicleMenu.ShowDetail(); break;
                     case "4":
-                    case "6":
+                    case "5":
+                    case "6":  _reservationMenu.ShowRequestReservation(); break;
                     case "7":
                     case "8":
                     case "9":  Console.WriteLine("[Próximamente]"); break;

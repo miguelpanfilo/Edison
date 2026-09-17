@@ -54,6 +54,21 @@ public class VehicleRepository : IVehicleRepository
             return _vehicles.TryGetValue(modelName, out var vehicle) ? Copy(vehicle) : null;
     }
 
+    public bool TryReserveUnit(string modelName)
+    {
+        lock (_lock)
+        {
+            if (!_vehicles.TryGetValue(modelName, out var vehicle))
+                return false;
+
+            if (vehicle.Stock - vehicle.ReservedUnits <= 0)
+                return false;
+
+            vehicle.ReservedUnits++;
+            return true;
+        }
+    }
+
     private static VehicleDto Copy(VehicleDto original)
     {
         return new VehicleDto
