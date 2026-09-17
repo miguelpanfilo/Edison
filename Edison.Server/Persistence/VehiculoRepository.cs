@@ -38,6 +38,12 @@ public class VehiculoRepository : IVehiculoRepository
             return _vehiculos.TryGetValue(nombreModelo, out var vehiculo) ? Copiar(vehiculo) : null;
     }
 
+    public IReadOnlyList<VehiculoDto> GetAll()
+    {
+        lock (_lock)
+            return _vehiculos.Values.Select(Copiar).ToList();
+    }
+
     private static VehiculoDto Copiar(VehiculoDto original)
     {
         return new VehiculoDto

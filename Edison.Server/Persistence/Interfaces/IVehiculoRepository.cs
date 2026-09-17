@@ -9,4 +9,6 @@ public interface IVehiculoRepository
     bool TryUpdate(string nombreModelo, Action<VehiculoDto> actualizar);
 
     VehiculoDto? GetByNombre(string nombreModelo);
+
+    IReadOnlyList<VehiculoDto> GetAll();
 }
