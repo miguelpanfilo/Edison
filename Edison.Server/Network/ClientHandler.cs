@@ -49,6 +49,7 @@ public class ClientHandler
                     CommandCode.Logout => HandleLogout(request),
                     CommandCode.AddVehicle => HandleAddVehicle(request),
                     CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
+                    CommandCode.ListVehicles => HandleListVehicles(request),
                     CommandCode.UploadImage => HandleUploadImage(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
@@ -125,6 +126,32 @@ public class ClientHandler
         Console.WriteLine($"Alta de modelo '{vehiculo.NombreModelo}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.AddVehicle, status);
+    }
+
+    private Message HandleListVehicles(Message request)
+    {
+        if (!EstaAutenticado())
+            return BuildResponse(CommandCode.ListVehicles, StatusCode.NotAuthenticated);
+
+        FiltroVehiculo filtro;
+        try
+        {
+            filtro = VehiculoCodec.DecodeFiltro(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.ListVehicles, StatusCode.InvalidData);
+        }
+
+        IReadOnlyList<VehiculoDto> lista = _vehiculoService.Filtrar(filtro);
+        Console.WriteLine($"Cliente #{_clientId} listó vehículos ({lista.Count} resultado/s).");
+
+        return new Message
+        {
+            Header = "RES",
+            Cmd = CommandCode.ListVehicles,
+            Data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + VehiculoCodec.EncodeListaVehiculos(lista)
+        };
     }
 
     private Message HandleUpdateVehicle(Message request)
@@ -246,6 +273,7 @@ public class ClientHandler
             case CommandCode.Logout: return "solicita cerrar sesión";
             case CommandCode.AddVehicle: return "solicita dar de alta un modelo";
             case CommandCode.UpdateVehicle: return "solicita modificar un modelo";
+            case CommandCode.ListVehicles: return "solicita listar/filtrar vehículos";
             case CommandCode.UploadImage: return "envía la imagen de un modelo";
             default:return cmd.ToString();
         }

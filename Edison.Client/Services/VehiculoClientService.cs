@@ -1,6 +1,7 @@
 using Edison.Client.Network;
 using Edison.Common.Models;
 using Edison.Common.Protocol;
+using System.Collections.Generic;
 
 namespace Edison.Client.Services;
 
@@ -55,6 +56,29 @@ public class VehiculoClientService
 
         return LeerStatus(response);
     }
+
+    public StatusCode Filtrar(FiltroVehiculo filtro, out List<VehiculoDto> vehiculos)
+    {
+        vehiculos = new List<VehiculoDto>();
+
+        Message response = _client.SendAndReceive(new Message
+        {
+            Header = "REQ",
+            Cmd = CommandCode.ListVehicles,
+            Data = VehiculoCodec.EncodeFiltro(filtro)
+        });
+
+        StringReader reader = new StringReader(response.Data);
+        StatusCode status = (StatusCode)FieldDecoder.DecodeInt(reader);
+        if (status != StatusCode.Ok)
+            return status;
+
+        vehiculos = VehiculoCodec.DecodeListaVehiculos(reader);
+        return StatusCode.Ok;
+    }
+
+    public StatusCode Listar(out List<VehiculoDto> vehiculos)
+        => Filtrar(new FiltroVehiculo(), out vehiculos);
 
     private static StatusCode LeerStatus(Message response)
     {
