@@ -85,6 +85,59 @@ public class VehiculoMenu
             Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)statusImagen:D2}).");
     }
 
+    public void ShowBuscar()
+    {
+        Console.WriteLine("\n*** Buscar vehículos ***");
+        Console.WriteLine("(Enter / 0 en cada campo para no filtrar por ese criterio)");
+
+        string nombre = LeerTexto("Nombre contiene: ");
+
+        int precioMin = 0;
+        string precioMinStr = LeerTexto("Precio mínimo (0 = sin filtro): ");
+        if (!string.IsNullOrWhiteSpace(precioMinStr))
+            int.TryParse(precioMinStr, out precioMin);
+
+        int precioMax = 0;
+        string precioMaxStr = LeerTexto("Precio máximo (0 = sin filtro): ");
+        if (!string.IsNullOrWhiteSpace(precioMaxStr))
+            int.TryParse(precioMaxStr, out precioMax);
+
+        Console.Write("¿Solo con unidades disponibles? (s/n): ");
+        bool soloDisponibles = (Console.ReadLine() ?? string.Empty).Trim().ToLower() == "s";
+
+        FiltroVehiculo filtro = new FiltroVehiculo
+        {
+            Nombre = nombre,
+            PrecioMinimo = precioMin,
+            PrecioMaximo = precioMax,
+            SoloDisponibles = soloDisponibles
+        };
+
+        StatusCode status = _vehiculoService.Filtrar(filtro, out List<VehiculoDto> vehiculos);
+
+        if (status != StatusCode.Ok)
+        {
+            Console.WriteLine($"Error al obtener el catálogo (código {(int)status:D2}).");
+            return;
+        }
+
+        if (vehiculos.Count == 0)
+        {
+            Console.WriteLine("No se encontraron vehículos con esos criterios.");
+            return;
+        }
+
+        Console.WriteLine($"\n{vehiculos.Count} vehículo/s encontrado/s:\n");
+        Console.WriteLine($"{"Modelo",-25} {"Precio",10} {"Stock",6} {"Reservas",9} {"Disponibles",12} {"Creador",-15} {"Entrega",12}");
+        Console.WriteLine(new string('-', 95));
+
+        foreach (VehiculoDto v in vehiculos)
+        {
+            int disponibles = v.Stock - v.UnidadesReservadas;
+            Console.WriteLine($"{v.NombreModelo,-25} {v.Precio,10} {v.Stock,6} {v.UnidadesReservadas,9} {disponibles,12} {v.UsuarioCreador,-15} {v.FechaEntregaPrometida:dd/MM/yyyy,12}");
+        }
+    }
+
     public void ShowModificar()
     {
         Console.WriteLine("\n*** Modificar un modelo ***");
