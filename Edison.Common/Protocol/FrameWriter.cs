@@ -16,9 +16,7 @@ public class FrameWriter
     {
         byte[] dataBytes = Encoding.UTF8.GetBytes(message.Data);
 
-        string frame = message.Header
-                       + ((int)message.Cmd).ToString("D2")
-                       + dataBytes.Length.ToString("D4");
+        string frame = message.Header + ((int)message.Cmd).ToString("D2") + dataBytes.Length.ToString("D4");
 
         byte[] headerBytes = Encoding.UTF8.GetBytes(frame);
 
