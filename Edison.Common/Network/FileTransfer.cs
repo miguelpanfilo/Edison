@@ -6,39 +6,39 @@ public static class FileTransfer
 {
     public const int BlockSize = 1024;
 
-    public static void Send(NetworkHelper network, Stream origen, long largoTotal)
+    public static void Send(NetworkHelper network, Stream source, long totalLength)
     {
-        byte[] bloque = new byte[BlockSize];
-        long enviados = 0;
+        byte[] block = new byte[BlockSize];
+        long sent = 0;
 
-        while (enviados < largoTotal)
+        while (sent < totalLength)
         {
-            int aLeer = (int)Math.Min(BlockSize, largoTotal - enviados);
-            int leidos = origen.Read(bloque, 0, aLeer);
-            if (leidos == 0)
-                throw new IOException($"El origen terminó antes de los {largoTotal} bytes declarados (se enviaron {enviados}).");
+            int toRead = (int)Math.Min(BlockSize, totalLength - sent);
+            int read = source.Read(block, 0, toRead);
+            if (read == 0)
+                throw new IOException($"El origen terminó antes de los {totalLength} bytes declarados (se enviaron {sent}).");
 
-            network.Send(bloque, leidos);
-            enviados += leidos;
+            network.Send(block, read);
+            sent += read;
         }
     }
 
-    public static void Receive(NetworkHelper network, Stream destino, long largoTotal)
+    public static void Receive(NetworkHelper network, Stream destination, long totalLength)
     {
-        byte[] bloque = new byte[BlockSize];
-        long recibidos = 0;
+        byte[] block = new byte[BlockSize];
+        long received = 0;
 
-        while (recibidos < largoTotal)
+        while (received < totalLength)
         {
-            int aRecibir = (int)Math.Min(BlockSize, largoTotal - recibidos);
-            network.Receive(bloque, aRecibir);
-            destino.Write(bloque, 0, aRecibir);
-            recibidos += aRecibir;
+            int toReceive = (int)Math.Min(BlockSize, totalLength - received);
+            network.Receive(block, toReceive);
+            destination.Write(block, 0, toReceive);
+            received += toReceive;
         }
     }
 
-    public static void Discard(NetworkHelper network, long largoTotal)
+    public static void Discard(NetworkHelper network, long totalLength)
     {
-        Receive(network, Stream.Null, largoTotal);
+        Receive(network, Stream.Null, totalLength);
     }
 }

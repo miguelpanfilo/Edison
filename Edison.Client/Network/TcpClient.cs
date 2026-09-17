@@ -5,7 +5,7 @@ using Edison.Common.Protocol;
 
 namespace Edison.Client.Network;
 
-public class ClienteTcp
+public class TcpClient
 {
     private Socket? _socket;
     private NetworkHelper? _network;
@@ -39,9 +39,14 @@ public class ClienteTcp
         return _reader!.Read();
     }
 
-    public void SendStream(Stream origen, long largoTotal)
+    public void SendStream(Stream source, long totalLength)
     {
-        FileTransfer.Send(_network!, origen, largoTotal);
+        FileTransfer.Send(_network!, source, totalLength);
+    }
+
+    public void ReceiveStream(Stream destination, long totalLength)
+    {
+        FileTransfer.Receive(_network!, destination, totalLength);
     }
 
     public void Disconnect()

@@ -6,9 +6,9 @@ namespace Edison.Client.UI;
 
 public class AuthMenu
 {
-    private readonly ClienteTcp _client;
+    private readonly TcpClient _client;
 
-    public AuthMenu(ClienteTcp client)
+    public AuthMenu(TcpClient client)
     {
         _client = client;
     }

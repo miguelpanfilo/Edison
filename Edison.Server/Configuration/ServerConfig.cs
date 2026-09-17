@@ -4,24 +4,34 @@ namespace Edison.Server.Configuration;
 
 public static class ServerConfig
 {
-    private const int PuertoPorDefecto = 5000;
-    private const string CarpetaImagenesPorDefecto = "Imagenes";
+    private const int DefaultPort = 5000;
+    private const string DefaultImagesFolder = "Imagenes";
+    private const int DefaultReservationConfirmationSeconds = 10;
 
-    public static int Puerto
+    public static int Port
     {
         get
         {
-            string? valor = ConfigurationManager.AppSettings["Puerto"];
-            return int.TryParse(valor, out int puerto) ? puerto : PuertoPorDefecto;
+            string? value = ConfigurationManager.AppSettings["Puerto"];
+            return int.TryParse(value, out int port) ? port : DefaultPort;
         }
     }
 
-    public static string CarpetaImagenes
+    public static string ImagesFolder
     {
         get
         {
-            string? valor = ConfigurationManager.AppSettings["CarpetaImagenes"];
-            return string.IsNullOrWhiteSpace(valor) ? CarpetaImagenesPorDefecto : valor;
+            string? value = ConfigurationManager.AppSettings["CarpetaImagenes"];
+            return string.IsNullOrWhiteSpace(value) ? DefaultImagesFolder : value;
+        }
+    }
+
+    public static int ReservationConfirmationSeconds
+    {
+        get
+        {
+            string? value = ConfigurationManager.AppSettings["TiempoConfirmacionReservaSegundos"];
+            return int.TryParse(value, out int seconds) ? seconds : DefaultReservationConfirmationSeconds;
         }
     }
 }
