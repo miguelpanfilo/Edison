@@ -4,6 +4,43 @@ namespace Edison.Common.Protocol;
 
 public static class VehicleCodec
 {
+    public static string EncodeFilter(VehicleFilter filter)
+    {
+        return FieldEncoder.EncodeText(filter.ModelName)
+             + FieldEncoder.EncodeInt(filter.MinPrice, PriceWidth)
+             + FieldEncoder.EncodeInt(filter.MaxPrice, PriceWidth)
+             + FieldEncoder.EncodeInt(filter.OnlyAvailable ? 1 : 0, 1);
+    }
+
+    public static VehicleFilter DecodeFilter(StringReader reader)
+    {
+        return new VehicleFilter
+        {
+            ModelName     = FieldDecoder.DecodeText(reader),
+            MinPrice      = FieldDecoder.DecodeInt(reader),
+            MaxPrice      = FieldDecoder.DecodeInt(reader),
+            OnlyAvailable = FieldDecoder.DecodeInt(reader) == 1
+        };
+    }
+
+    public static string EncodeVehicleList(IReadOnlyList<VehicleDto> vehicles)
+    {
+        string encoded = FieldEncoder.EncodeInt(vehicles.Count, 5);
+        foreach (var v in vehicles)
+            encoded += EncodeVehicleDetail(v);
+        return encoded;
+    }
+
+    public static IReadOnlyList<VehicleDetail> DecodeVehicleList(StringReader reader)
+    {
+        int count = FieldDecoder.DecodeInt(reader);
+        var list = new List<VehicleDetail>(count);
+        for (int i = 0; i < count; i++)
+            list.Add(DecodeVehicleDetail(reader));
+        return list.AsReadOnly();
+    }
+
+
     private const int PriceWidth = 10;
     private const int StockWidth = 5;
 

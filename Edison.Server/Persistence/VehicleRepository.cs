@@ -69,6 +69,12 @@ public class VehicleRepository : IVehicleRepository
         }
     }
 
+    public IReadOnlyList<VehicleDto> GetAll()
+    {
+        lock (_lock)
+            return _vehicles.Values.Select(Copy).ToList().AsReadOnly();
+    }
+
     private static VehicleDto Copy(VehicleDto original)
     {
         return new VehicleDto

@@ -141,27 +141,27 @@ public class ClientHandler
 
     private Message HandleListVehicles(Message request)
     {
-        if (!EstaAutenticado())
+        if (!IsAuthenticated())
             return BuildResponse(CommandCode.ListVehicles, StatusCode.NotAuthenticated);
 
-        FiltroVehiculo filtro;
+        VehicleFilter filter;
         try
         {
-            filtro = VehiculoCodec.DecodeFiltro(new StringReader(request.Data));
+            filter = VehicleCodec.DecodeFilter(new StringReader(request.Data));
         }
         catch (FormatException)
         {
             return BuildResponse(CommandCode.ListVehicles, StatusCode.InvalidData);
         }
 
-        IReadOnlyList<VehiculoDto> lista = _vehiculoService.Filtrar(filtro);
-        Console.WriteLine($"Cliente #{_clientId} listó vehículos ({lista.Count} resultado/s).");
+        IReadOnlyList<VehicleDto> vehicles = _vehicleService.Filter(filter);
+        Console.WriteLine($"Cliente #{_clientId} listó vehículos ({vehicles.Count} resultado/s).");
 
         return new Message
         {
             Header = "RES",
             Cmd = CommandCode.ListVehicles,
-            Data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + VehiculoCodec.EncodeListaVehiculos(lista)
+            Data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + VehicleCodec.EncodeVehicleList(vehicles)
         };
     }
 
