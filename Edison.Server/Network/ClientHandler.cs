@@ -13,17 +13,20 @@ public class ClientHandler
     private readonly int _clientId;
     private readonly IAuthService _authService;
     private readonly IVehicleService _vehicleService;
+    private readonly IReservationService _reservationService;
     private readonly IImageStorage _imageStorage;
     private NetworkHelper? _network;
     private string? _authenticatedUsername;
 
     public ClientHandler(Socket socket, int clientId, IAuthService authService,
-                         IVehicleService vehicleService, IImageStorage imageStorage)
+                         IVehicleService vehicleService, IReservationService reservationService,
+                         IImageStorage imageStorage)
     {
         _socket = socket;
         _clientId = clientId;
         _authService = authService;
         _vehicleService = vehicleService;
+        _reservationService = reservationService;
         _imageStorage = imageStorage;
     }
 
@@ -51,6 +54,7 @@ public class ClientHandler
                     CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
                     CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
                     CommandCode.UploadImage => HandleUploadImage(request),
+                    CommandCode.RequestReservation => HandleRequestReservation(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
 
@@ -275,9 +279,38 @@ public class ClientHandler
             case CommandCode.UpdateVehicle: return "solicita modificar un modelo";
             case CommandCode.DeleteVehicle: return "solicita dar de baja un modelo";
             case CommandCode.UploadImage: return "envía la imagen de un modelo";
+            case CommandCode.RequestReservation: return "solicita una reserva";
             default:return cmd.ToString();
         }
     }
+
+    private Message HandleRequestReservation(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.RequestReservation, StatusCode.NotAuthenticated);
+
+        string modelName;
+        try
+        {
+            modelName = ReservationCodec.DecodeRequest(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.RequestReservation, StatusCode.InvalidData);
+        }
+
+        var (status, reservationId) = _reservationService.RequestReservation(modelName, _authenticatedUsername!);
+
+        Console.WriteLine($"Reserva de '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+
+        if (status != StatusCode.Ok)
+            return BuildResponse(CommandCode.RequestReservation, status);
+
+        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + ReservationCodec.EncodeConfirmation(reservationId);
+
+        return new Message { Header = "RES", Cmd = CommandCode.RequestReservation, Data = data };
+    }
+
     private static Message BuildResponse(CommandCode cmd, StatusCode status)
     {
         return new Message
