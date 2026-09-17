@@ -44,8 +44,8 @@ public class MainMenu
                 {
                     case "1":  _vehiculoMenu.ShowAlta(); break;
                     case "2":  _vehiculoMenu.ShowModificar(); break;
+                    case "4":  _vehiculoMenu.ShowBuscar(); break;
                     case "3":
-                    case "4":
                     case "5":
                     case "6":
                     case "7":
