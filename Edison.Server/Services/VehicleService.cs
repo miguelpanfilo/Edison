@@ -79,6 +79,11 @@ public class VehicleService : IVehicleService
         return StatusCode.Ok;
     }
 
+    public VehicleDto? GetDetail(string modelName)
+    {
+        return _vehicleRepository.GetByName(modelName);
+    }
+
     public StatusCode Delete(string modelName, string requestingUsername)
     {
         if (string.IsNullOrWhiteSpace(modelName))

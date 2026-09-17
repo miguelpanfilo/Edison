@@ -42,6 +42,12 @@ public class ClientHandler
                 Message request = reader.Read();
                 Console.WriteLine($"Cliente #{_clientId} {DescribeCommand(request.Cmd)}.");
 
+                if (request.Cmd == CommandCode.DownloadImage)
+                {
+                    HandleDownloadImage(request, writer);
+                    continue;
+                }
+
                 Message response = request.Cmd switch
                 {
                     CommandCode.RegisterUser => HandleRegister(request),
@@ -51,6 +57,7 @@ public class ClientHandler
                     CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
                     CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
                     CommandCode.UploadImage => HandleUploadImage(request),
+                    CommandCode.GetVehicle => HandleGetVehicle(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
 
@@ -239,6 +246,60 @@ public class ClientHandler
         Console.WriteLine($"Baja de modelo '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.DeleteVehicle, status);
+    }
+
+    private Message HandleGetVehicle(Message request)
+    {
+        string modelName;
+        try
+        {
+            modelName = VehicleCodec.DecodeGetVehicleRequest(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.GetVehicle, StatusCode.InvalidData);
+        }
+
+        VehicleDto? vehicle = _vehicleService.GetDetail(modelName);
+        if (vehicle == null)
+            return BuildResponse(CommandCode.GetVehicle, StatusCode.NotFound);
+
+        string detail = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + VehicleCodec.EncodeVehicleDetail(vehicle);
+
+        Console.WriteLine($"Consulta de detalle de '{modelName}' por cliente #{_clientId}.");
+
+        return new Message { Header = "RES", Cmd = CommandCode.GetVehicle, Data = detail };
+    }
+
+    private void HandleDownloadImage(Message request, FrameWriter writer)
+    {
+        string modelName;
+        try
+        {
+            modelName = VehicleCodec.DecodeGetVehicleRequest(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            writer.Write(BuildResponse(CommandCode.DownloadImage, StatusCode.InvalidData));
+            return;
+        }
+
+        VehicleDto? vehicle = _vehicleService.GetDetail(modelName);
+        if (vehicle?.ImagePath == null || !File.Exists(vehicle.ImagePath))
+        {
+            writer.Write(BuildResponse(CommandCode.DownloadImage, StatusCode.NotFound));
+            return;
+        }
+
+        FileInfo fileInfo = new FileInfo(vehicle.ImagePath);
+        string meta = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + VehicleCodec.EncodeDownloadImageMeta(fileInfo.Extension, fileInfo.Length);
+
+        writer.Write(new Message { Header = "RES", Cmd = CommandCode.DownloadImage, Data = meta });
+
+        using FileStream source = fileInfo.OpenRead();
+        FileTransfer.Send(_network!, source, fileInfo.Length);
+
+        Console.WriteLine($"Imagen de '{modelName}' enviada a cliente #{_clientId} ({fileInfo.Length} bytes).");
     }
 
     private bool IsAuthenticated()

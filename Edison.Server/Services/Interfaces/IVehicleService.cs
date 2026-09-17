@@ -14,4 +14,6 @@ public interface IVehicleService
     StatusCode Update(string modelName, VehicleDto newData, string requestingUsername);
 
     StatusCode Delete(string modelName, string requestingUsername);
+
+    VehicleDto? GetDetail(string modelName);
 }
