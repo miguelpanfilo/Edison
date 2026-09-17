@@ -6,9 +6,9 @@ namespace Edison.Client.Services;
 
 public class VehicleClientService
 {
-    private readonly ClienteTcp _client;
+    private readonly TcpClient _client;
 
-    public VehicleClientService(ClienteTcp client)
+    public VehicleClientService(TcpClient client)
     {
         _client = client;
     }

@@ -1,8 +1,9 @@
+using Edison.Client.Configuration;
 using Edison.Client.Network;
 using Edison.Client.UI;
 
-ClienteTcp client = new ClienteTcp();
-client.Connect("127.0.0.1", 5000);
+TcpClient client = new TcpClient();
+client.Connect(ClientConfig.ServerIp, ClientConfig.ServerPort);
 
 MainMenu menu = new MainMenu(client);
 menu.Show();
