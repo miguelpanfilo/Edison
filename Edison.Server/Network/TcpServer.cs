@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Edison.Server.Configuration;
 using Edison.Server.Persistence;
 using Edison.Server.Services;
 using Edison.Server.Services.Interfaces;
