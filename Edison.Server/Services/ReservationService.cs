@@ -10,10 +10,14 @@ public class ReservationService : IReservationService
     private readonly IVehicleRepository _vehicleRepository;
     private readonly IReservationRepository _reservationRepository;
 
-    public ReservationService(IVehicleRepository vehicleRepository, IReservationRepository reservationRepository)
+    private readonly int _confirmationSeconds;
+
+    public ReservationService(IVehicleRepository vehicleRepository,
+        IReservationRepository reservationRepository, int confirmationSeconds)
     {
         _vehicleRepository = vehicleRepository;
         _reservationRepository = reservationRepository;
+        _confirmationSeconds = confirmationSeconds;
     }
 
     public (StatusCode Status, Guid ReservationId) RequestReservation(string vehicleModelName, string requestingUsername)
@@ -38,6 +42,12 @@ public class ReservationService : IReservationService
         };
 
         _reservationRepository.Add(reservation);
+
+        ReservationProcessor processor = new ReservationProcessor(
+            reservation.Id, _confirmationSeconds, _reservationRepository, _vehicleRepository);
+        Thread thread = new Thread(processor.Process) { IsBackground = true };
+        thread.Start();
+
         return (StatusCode.Ok, reservation.Id);
     }
 }
