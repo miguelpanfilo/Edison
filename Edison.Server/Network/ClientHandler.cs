@@ -14,6 +14,7 @@ public class ClientHandler
     private readonly IAuthService _authService;
     private readonly IVehicleService _vehicleService;
     private readonly IReservationService _reservationService;
+    private readonly IHistoryService _historyService;
     private readonly IImageStorage _imageStorage;
     private readonly Action _onDisconnect;
     private NetworkHelper? _network;
@@ -21,13 +22,14 @@ public class ClientHandler
 
     public ClientHandler(Socket socket, int clientId, IAuthService authService,
                          IVehicleService vehicleService, IReservationService reservationService,
-                         IImageStorage imageStorage, Action onDisconnect)
+                         IHistoryService historyService, IImageStorage imageStorage, Action onDisconnect)
     {
         _socket = socket;
         _clientId = clientId;
         _authService = authService;
         _vehicleService = vehicleService;
         _reservationService = reservationService;
+        _historyService = historyService;
         _imageStorage = imageStorage;
         _onDisconnect = onDisconnect;
     }
@@ -65,6 +67,7 @@ public class ClientHandler
                     CommandCode.UploadImage => HandleUploadImage(request),
                     CommandCode.RequestReservation => HandleRequestReservation(request),
                     CommandCode.GetVehicle => HandleGetVehicle(request),
+                    CommandCode.GetHistory => HandleGetHistory(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
 
@@ -101,7 +104,10 @@ public class ClientHandler
 
         StatusCode status = _authService.Login(username, password);
         if (status == StatusCode.Ok)
+        {
             _authenticatedUsername = username;
+            _historyService.Register(username, "Login", string.Empty);
+        }
 
         Console.WriteLine($"Login de '{username}'. Estado: {DescribeStatus(status)}");
         return BuildResponse(CommandCode.Login, status);
@@ -111,6 +117,8 @@ public class ClientHandler
     {
         string username = _authenticatedUsername ?? "desconocido";
         StatusCode status = _authService.Logout(username);
+        if (status == StatusCode.Ok)
+            _historyService.Register(username, "Logout", string.Empty);
         _authenticatedUsername = null;
 
         Console.WriteLine($"Logout de '{username}'. Estado: {DescribeStatus(status)}");
@@ -124,6 +132,8 @@ public class ClientHandler
         string password = FieldDecoder.DecodeText(sr);
 
         StatusCode status = _authService.Register(username, password);
+        if (status == StatusCode.Ok)
+            _historyService.Register(username, "Register", string.Empty);
         Console.WriteLine($"Registro de '{username}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.RegisterUser, status);
@@ -145,6 +155,8 @@ public class ClientHandler
         }
 
         StatusCode status = _vehicleService.Add(vehicle, _authenticatedUsername!);
+        if (status == StatusCode.Ok)
+            _historyService.Register(_authenticatedUsername!, "AddVehicle", vehicle.ModelName);
         Console.WriteLine($"Alta de modelo '{vehicle.ModelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.AddVehicle, status);
@@ -200,6 +212,8 @@ public class ClientHandler
         };
 
         StatusCode status = _vehicleService.Update(update.ModelName, newData, _authenticatedUsername!);
+        if (status == StatusCode.Ok)
+            _historyService.Register(_authenticatedUsername!, "UpdateVehicle", update.ModelName);
         Console.WriteLine($"Modificación de '{update.ModelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.UpdateVehicle, status);
@@ -284,6 +298,8 @@ public class ClientHandler
         }
 
         StatusCode status = _vehicleService.Delete(modelName, _authenticatedUsername!);
+        if (status == StatusCode.Ok)
+            _historyService.Register(_authenticatedUsername!, "DeleteVehicle", modelName);
         Console.WriteLine($"Baja de modelo '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.DeleteVehicle, status);
@@ -375,10 +391,11 @@ public class ClientHandler
             case CommandCode.Logout: return "solicita cerrar sesión";
             case CommandCode.AddVehicle: return "solicita dar de alta un modelo";
             case CommandCode.UpdateVehicle: return "solicita modificar un modelo";
- case CommandCode.ListVehicles: return "solicita listar/filtrar vehículos";
-  case CommandCode.DeleteVehicle: return "solicita dar de baja un modelo";
+            case CommandCode.ListVehicles: return "solicita listar/filtrar vehículos";
+            case CommandCode.DeleteVehicle: return "solicita dar de baja un modelo";
             case CommandCode.UploadImage: return "envía la imagen de un modelo";
             case CommandCode.RequestReservation: return "solicita una reserva";
+            case CommandCode.GetHistory: return "consulta su historial";
             default:return cmd.ToString();
         }
     }
@@ -399,6 +416,8 @@ public class ClientHandler
         }
 
         var (status, reservationId) = _reservationService.RequestReservation(modelName, _authenticatedUsername!);
+        if (status == StatusCode.Ok)
+            _historyService.Register(_authenticatedUsername!, "RequestReservation", modelName);
 
         Console.WriteLine($"Reserva de '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
@@ -408,6 +427,19 @@ public class ClientHandler
         string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + ReservationCodec.EncodeConfirmation(reservationId);
 
         return new Message { Header = "RES", Cmd = CommandCode.RequestReservation, Data = data };
+    }
+
+    private Message HandleGetHistory(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.GetHistory, StatusCode.NotAuthenticated);
+
+        IReadOnlyList<ActivityDto> activities = _historyService.GetByUsername(_authenticatedUsername!);
+        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + ActivityCodec.EncodeActivityList(activities);
+
+        Console.WriteLine($"Historial de '{_authenticatedUsername}' consultado ({activities.Count} actividad/es).");
+
+        return new Message { Header = "RES", Cmd = CommandCode.GetHistory, Data = data };
     }
 
     private static Message BuildResponse(CommandCode cmd, StatusCode status)
