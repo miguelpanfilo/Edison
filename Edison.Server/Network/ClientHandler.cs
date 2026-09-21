@@ -15,12 +15,13 @@ public class ClientHandler
     private readonly IVehicleService _vehicleService;
     private readonly IReservationService _reservationService;
     private readonly IImageStorage _imageStorage;
+    private readonly ActiveConnections _activeConnections;
     private NetworkHelper? _network;
     private string? _authenticatedUsername;
 
     public ClientHandler(Socket socket, int clientId, IAuthService authService,
                          IVehicleService vehicleService, IReservationService reservationService,
-                         IImageStorage imageStorage)
+                         IImageStorage imageStorage, ActiveConnections activeConnections)
     {
         _socket = socket;
         _clientId = clientId;
@@ -28,6 +29,7 @@ public class ClientHandler
         _vehicleService = vehicleService;
         _reservationService = reservationService;
         _imageStorage = imageStorage;
+        _activeConnections = activeConnections;
     }
 
     public void Handle()
@@ -80,7 +82,14 @@ public class ClientHandler
         }
 
         Console.WriteLine($"Cliente #{_clientId} desconectado.");
+        _activeConnections.Unregister(_clientId);
         _network.Disconnect();
+    }
+
+    public void RequestDisconnect()
+    {
+        try { _socket.Close(); }
+        catch (ObjectDisposedException) { }
     }
 
     private Message HandleLogin(Message request)
