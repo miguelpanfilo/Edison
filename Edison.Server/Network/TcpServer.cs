@@ -15,6 +15,9 @@ public class TcpServer
     private Socket? _listener;
     private int _clientCount = 0;
 
+    private readonly List<ClientHandler> _activeHandlers = new();
+    private readonly object _lockHandlers = new();
+
     public void Start(int port, string imagesFolder)
     {
         UserRepository userRepository = new UserRepository();
@@ -34,13 +37,40 @@ public class TcpServer
 
         Console.WriteLine($"Servidor escuchando en puerto {port}. Imágenes en '{Path.GetFullPath(imagesFolder)}'.");
 
+        Thread acceptThread = new Thread(() => AcceptLoop(authService, vehicleService, reservationService, imageStorage));
+        acceptThread.IsBackground = true;
+        acceptThread.Start();
+    }
+
+    private void AcceptLoop(IAuthService authService, IVehicleService vehicleService,
+                            IReservationService reservationService, IImageStorage imageStorage)
+    {
         while (true)
         {
-            Socket clientSocket = _listener.Accept();
+            Socket clientSocket;
+            try
+            {
+                clientSocket = _listener!.Accept();
+            }
+            catch (SocketException) { break; }
+            catch (ObjectDisposedException) { break; }
+
             int clientId = Interlocked.Increment(ref _clientCount);
 
-            ClientHandler handler = new ClientHandler(clientSocket, clientId, authService, vehicleService, reservationService, imageStorage);
-            Thread thread = new Thread(handler.Handle);
+            ClientHandler? handler = null;
+            handler = new ClientHandler(
+                clientSocket, clientId, authService, vehicleService, reservationService, imageStorage,
+                onDisconnect: () =>
+                {
+                    lock (_lockHandlers)
+                        _activeHandlers.Remove(handler!);
+                }
+            );
+
+            lock (_lockHandlers)
+                _activeHandlers.Add(handler);
+
+            Thread thread = new Thread(handler.Handle) { IsBackground = true };
             thread.Start();
         }
     }
@@ -48,5 +78,15 @@ public class TcpServer
     public void Stop()
     {
         _listener?.Close();
+    }
+
+    public void ShutdownAll()
+    {
+        List<ClientHandler> snapshot;
+        lock (_lockHandlers)
+            snapshot = new List<ClientHandler>(_activeHandlers);
+
+        foreach (ClientHandler handler in snapshot)
+            handler.RequestDisconnect();
     }
 }
