@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Edison.Server.Configuration;
 using Edison.Server.Persistence;
 using Edison.Server.Services;
 using Edison.Server.Services.Interfaces;
@@ -24,7 +25,7 @@ public class TcpServer
         IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
 
         IReservationRepository reservationRepository = new ReservationRepository();
-        IReservationService reservationService = new ReservationService(vehicleRepository, reservationRepository);
+        IReservationService reservationService = new ReservationService(vehicleRepository, reservationRepository, ServerConfig.ReservationConfirmationSeconds);
 
         _listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         IPEndPoint endpoint = new IPEndPoint(IPAddress.Any, port);

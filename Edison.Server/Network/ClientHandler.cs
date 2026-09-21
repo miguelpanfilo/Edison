@@ -62,6 +62,7 @@ public class ClientHandler
                     CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
                     CommandCode.UploadImage => HandleUploadImage(request),
                     CommandCode.RequestReservation => HandleRequestReservation(request),
+                    CommandCode.GetVehicle => HandleGetVehicle(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                 };
 

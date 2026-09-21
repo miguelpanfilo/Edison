@@ -1,3 +1,4 @@
+using Edison.Client.Models;
 using Edison.Client.Services;
 using Edison.Common.Protocol;
 
@@ -25,12 +26,12 @@ public class ReservationMenu
             return;
         }
 
-        var (status, reservationId) = _reservationService.RequestReservation(modelName);
+        ReservationResult result = _reservationService.RequestReservation(modelName);
 
-        switch (status)
+        switch (result.Status)
         {
             case StatusCode.Ok:
-                Console.WriteLine($"Reserva creada correctamente. ID: {reservationId}");
+                Console.WriteLine($"Reserva creada correctamente. ID: {result.ReservationId}");
                 break;
             case StatusCode.NotAuthenticated:
                 Console.WriteLine("Error: debe iniciar sesión para solicitar una reserva.");
@@ -45,7 +46,7 @@ public class ReservationMenu
                 Console.WriteLine("Error: el servidor rechazó el nombre del modelo.");
                 break;
             default:
-                Console.WriteLine($"Error inesperado (código {(int)status:D2}).");
+                Console.WriteLine($"Error inesperado (código {(int)result.Status:D2}).");
                 break;
         }
     }
