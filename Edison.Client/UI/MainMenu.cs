@@ -20,6 +20,12 @@ public class MainMenu
         _historyMenu = new HistoryMenu(new HistoryClientService(client));
     }
 
+    private static void Pause()
+    {
+        Console.Write("\nPresione Enter para volver al menú...");
+        Console.ReadLine();
+    }
+
     public void Show()
     {
         while (true)
@@ -51,12 +57,12 @@ public class MainMenu
                     case "1":  _vehicleMenu.ShowAdd(); break;
                     case "2":  _vehicleMenu.ShowUpdate(); break;
                     case "3":  _vehicleMenu.ShowDelete(); break;
-                    case "4":  _vehicleMenu.ShowSearch(); break;
-                    case "5":  _vehicleMenu.ShowDetail(); break;
+                    case "4":  _vehicleMenu.ShowSearch(); Pause(); break;
+                    case "5":  _vehicleMenu.ShowDetail(); Pause(); break;
                     case "6":  _reservationMenu.ShowRequestReservation(); break;
                     case "7":
                     case "8":  Console.WriteLine("[Próximamente]"); break;
-                    case "9":  _historyMenu.ShowHistory(); break;
+                    case "9":  _historyMenu.ShowHistory(); Pause(); break;
                     case "10": _authMenu.ShowLogout(); break;
                     case "0":  return;
                     default:   Console.WriteLine("Opción inválida."); break;
