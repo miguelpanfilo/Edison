@@ -52,10 +52,8 @@ public class TcpServer
             {
                 clientSocket = _listener!.Accept();
             }
-            catch (SocketException)
-            {
-                break;
-            }
+            catch (SocketException) { break; }
+            catch (ObjectDisposedException) { break; }
 
             int clientId = Interlocked.Increment(ref _clientCount);
 

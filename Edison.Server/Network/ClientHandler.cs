@@ -83,7 +83,8 @@ public class ClientHandler
 
         Console.WriteLine($"Cliente #{_clientId} desconectado.");
         _onDisconnect();
-        _network.Disconnect();
+        try { _network.Disconnect(); }
+        catch (Exception) { }
     }
 
     public void RequestDisconnect()
