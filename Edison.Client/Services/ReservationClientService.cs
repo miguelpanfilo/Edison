@@ -1,3 +1,4 @@
+using Edison.Client.Models;
 using Edison.Client.Network;
 using Edison.Common.Protocol;
 
@@ -12,7 +13,7 @@ public class ReservationClientService
         _client = client;
     }
 
-    public (StatusCode Status, Guid? ReservationId) RequestReservation(string vehicleModelName)
+    public ReservationResult RequestReservation(string vehicleModelName)
     {
         Message response = _client.SendAndReceive(new Message
         {
@@ -25,9 +26,12 @@ public class ReservationClientService
         StatusCode status = (StatusCode)FieldDecoder.DecodeInt(sr);
 
         if (status != StatusCode.Ok)
-            return (status, null);
+            return new ReservationResult { Status = status };
 
-        Guid reservationId = ReservationCodec.DecodeConfirmation(sr);
-        return (StatusCode.Ok, reservationId);
+        return new ReservationResult
+        {
+            Status = StatusCode.Ok,
+            ReservationId = ReservationCodec.DecodeConfirmation(sr)
+        };
     }
 }
