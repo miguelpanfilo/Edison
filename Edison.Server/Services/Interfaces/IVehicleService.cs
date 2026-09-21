@@ -16,4 +16,6 @@ public interface IVehicleService
     StatusCode Delete(string modelName, string requestingUsername);
 
     VehicleDto? GetDetail(string modelName);
+
+    IReadOnlyList<VehicleDto> Filter(VehicleFilter criteria);
 }

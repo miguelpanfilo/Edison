@@ -13,4 +13,6 @@ public interface IVehicleRepository
     VehicleDto? GetByName(string modelName);
 
     bool TryReserveUnit(string modelName);
+
+    IReadOnlyList<VehicleDto> GetAll();
 }

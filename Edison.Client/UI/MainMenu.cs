@@ -45,12 +45,12 @@ public class MainMenu
 
                 switch (Console.ReadLine())
                 {
+
                     case "1":  _vehicleMenu.ShowAdd(); break;
                     case "2":  _vehicleMenu.ShowUpdate(); break;
                     case "3":  _vehicleMenu.ShowDelete(); break;
+                    case "4":  _vehicleMenu.ShowSearch(); break;
                     case "5":  _vehicleMenu.ShowDetail(); break;
-                    case "4":
-                    case "5":
                     case "6":  _reservationMenu.ShowRequestReservation(); break;
                     case "7":
                     case "8":

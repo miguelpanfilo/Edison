@@ -84,6 +84,25 @@ public class VehicleService : IVehicleService
         return _vehicleRepository.GetByName(modelName);
     }
 
+    public IReadOnlyList<VehicleDto> Filter(VehicleFilter criteria)
+    {
+        IEnumerable<VehicleDto> query = _vehicleRepository.GetAll();
+
+        if (!string.IsNullOrWhiteSpace(criteria.ModelName))
+            query = query.Where(v => v.ModelName.Contains(criteria.ModelName, StringComparison.OrdinalIgnoreCase));
+
+        if (criteria.MinPrice > 0)
+            query = query.Where(v => v.Price >= criteria.MinPrice);
+
+        if (criteria.MaxPrice > 0)
+            query = query.Where(v => v.Price <= criteria.MaxPrice);
+
+        if (criteria.OnlyAvailable)
+            query = query.Where(v => v.Stock - v.ReservedUnits > 0);
+
+        return query.ToList().AsReadOnly();
+    }
+
     public StatusCode Delete(string modelName, string requestingUsername)
     {
         if (string.IsNullOrWhiteSpace(modelName))

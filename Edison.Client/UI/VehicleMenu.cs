@@ -262,6 +262,54 @@ public class VehicleMenu
         }
     }
 
+    public void ShowSearch()
+    {
+        Console.WriteLine("\n*** Buscar vehículos ***");
+        Console.WriteLine("(Presione Enter para omitir un filtro)");
+
+        VehicleFilter filter = new VehicleFilter();
+
+        string modelName = ReadText("Nombre del modelo (parcial): ");
+        if (!string.IsNullOrWhiteSpace(modelName))
+            filter.ModelName = modelName;
+
+        string minPriceInput = ReadText("Precio mínimo (Enter para omitir): ");
+        if (int.TryParse(minPriceInput, out int minPrice) && minPrice > 0)
+            filter.MinPrice = minPrice;
+
+        string maxPriceInput = ReadText("Precio máximo (Enter para omitir): ");
+        if (int.TryParse(maxPriceInput, out int maxPrice) && maxPrice > 0)
+            filter.MaxPrice = maxPrice;
+
+        string onlyAvail = ReadText("¿Solo con stock disponible? (S/N): ");
+        filter.OnlyAvailable = string.Equals(onlyAvail, "S", StringComparison.OrdinalIgnoreCase);
+
+        StatusCode status = _vehicleService.Filter(filter, out var results);
+        if (status != StatusCode.Ok)
+        {
+            Console.WriteLine($"Error al buscar vehículos (código {(int)status:D2}).");
+            return;
+        }
+
+        if (results.Count == 0)
+        {
+            Console.WriteLine("No se encontraron vehículos con los filtros indicados.");
+            return;
+        }
+
+        Console.WriteLine($"\n{results.Count} resultado(s):");
+        Console.WriteLine(new string('-', 60));
+        foreach (var v in results)
+        {
+            Console.WriteLine($"Modelo:      {v.ModelName}");
+            Console.WriteLine($"Precio:      ${v.Price}");
+            Console.WriteLine($"Disponibles: {v.AvailableUnits}");
+            Console.WriteLine($"Entrega:     {v.PromisedDeliveryDate:dd/MM/yyyy}");
+            Console.WriteLine($"Imagen:      {(v.HasImage ? "Sí" : "No")}");
+            Console.WriteLine(new string('-', 60));
+        }
+    }
+
     private static void ShowUpdateError(string name, StatusCode status)
     {
         switch (status)

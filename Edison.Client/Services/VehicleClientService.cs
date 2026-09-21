@@ -109,6 +109,27 @@ public class VehicleClientService
         return (StatusCode.Ok, savePath);
     }
 
+    public StatusCode Filter(VehicleFilter criteria, out IReadOnlyList<VehicleCodec.VehicleDetail> results)
+    {
+        Message response = _client.SendAndReceive(new Message
+        {
+            Header = "REQ",
+            Cmd = CommandCode.ListVehicles,
+            Data = VehicleCodec.EncodeFilter(criteria)
+        });
+
+        StringReader sr = new StringReader(response.Data);
+        StatusCode status = (StatusCode)FieldDecoder.DecodeInt(sr);
+        if (status != StatusCode.Ok)
+        {
+            results = Array.Empty<VehicleCodec.VehicleDetail>();
+            return status;
+        }
+
+        results = VehicleCodec.DecodeVehicleList(sr);
+        return StatusCode.Ok;
+    }
+
     private static StatusCode ReadStatus(Message response)
     {
         return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
