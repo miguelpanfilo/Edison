@@ -10,12 +10,14 @@ public class MainMenu
     private readonly AuthMenu _authMenu;
     private readonly VehicleMenu _vehicleMenu;
     private readonly ReservationMenu _reservationMenu;
+    private readonly HistoryMenu _historyMenu;
 
     public MainMenu(TcpClient client)
     {
         _authMenu = new AuthMenu(client);
         _vehicleMenu = new VehicleMenu(new VehicleClientService(client));
         _reservationMenu = new ReservationMenu(new ReservationClientService(client));
+        _historyMenu = new HistoryMenu(new HistoryClientService(client));
     }
 
     public void Show()
@@ -53,8 +55,8 @@ public class MainMenu
                     case "5":  _vehicleMenu.ShowDetail(); break;
                     case "6":  _reservationMenu.ShowRequestReservation(); break;
                     case "7":
-                    case "8":
-                    case "9":  Console.WriteLine("[Próximamente]"); break;
+                    case "8":  Console.WriteLine("[Próximamente]"); break;
+                    case "9":  _historyMenu.ShowHistory(); break;
                     case "10": _authMenu.ShowLogout(); break;
                     case "0":  return;
                     default:   Console.WriteLine("Opción inválida."); break;
