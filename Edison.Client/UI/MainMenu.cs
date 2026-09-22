@@ -54,16 +54,16 @@ public class MainMenu
                 switch (Console.ReadLine())
                 {
 
-                    case "1":  _vehicleMenu.ShowAdd(); break;
-                    case "2":  _vehicleMenu.ShowUpdate(); break;
-                    case "3":  _vehicleMenu.ShowDelete(); break;
+                    case "1":  _vehicleMenu.ShowAdd(); Pause(); break;
+                    case "2":  _vehicleMenu.ShowUpdate(); Pause(); break;
+                    case "3":  _vehicleMenu.ShowDelete(); Pause(); break;
                     case "4":  _vehicleMenu.ShowSearch(); Pause(); break;
                     case "5":  _vehicleMenu.ShowDetail(); Pause(); break;
-                    case "6":  _reservationMenu.ShowRequestReservation(); break;
+                    case "6":  _reservationMenu.ShowRequestReservation(); Pause(); break;
                     case "7":
-                    case "8":  Console.WriteLine("[Próximamente]"); break;
+                    case "8":  Console.WriteLine("[Próximamente]"); Pause(); break;
                     case "9":  _historyMenu.ShowHistory(); Pause(); break;
-                    case "10": _authMenu.ShowLogout(); break;
+                    case "10": _authMenu.ShowLogout(); Pause(); break;
                     case "0":  return;
                     default:   Console.WriteLine("Opción inválida."); break;
                 }
@@ -77,8 +77,8 @@ public class MainMenu
 
                 switch (Console.ReadLine())
                 {
-                    case "1":_authMenu.ShowRegister(); break;
-                    case "2":_authMenu.ShowLogin(); break;
+                    case "1":_authMenu.ShowRegister(); Pause(); break;
+                    case "2":_authMenu.ShowLogin(); Pause(); break;
                     case "0":return;
                     default:Console.WriteLine("Opción inválida."); break;
                 }
