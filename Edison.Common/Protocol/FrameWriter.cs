@@ -16,11 +16,15 @@ public class FrameWriter
     {
         byte[] dataBytes = Encoding.UTF8.GetBytes(message.Data);
 
-        string frame = message.Header + ((int)message.Cmd).ToString("D2") + dataBytes.Length.ToString("D4");
+        string prefix = message.Header + ((int)message.Cmd).ToString("D2");
+        byte[] prefixBytes = Encoding.UTF8.GetBytes(prefix);
 
-        byte[] headerBytes = Encoding.UTF8.GetBytes(frame);
+        byte[] largoBytes = new byte[2];
+        largoBytes[0] = (byte)(dataBytes.Length >> 8);
+        largoBytes[1] = (byte)(dataBytes.Length & 0xFF);
 
-        _network.Send(headerBytes);
+        _network.Send(prefixBytes);
+        _network.Send(largoBytes);
         _network.Send(dataBytes);
     }
 }

@@ -14,12 +14,14 @@ public class FrameReader
 
     public Message Read()
     {
-        byte[] fixedHeader = _network.Receive(9);
-        string decoded = Encoding.UTF8.GetString(fixedHeader);
+        byte[] prefixBytes = _network.Receive(5);
+        string prefix = Encoding.UTF8.GetString(prefixBytes);
 
-        string header = decoded.Substring(0, 3);
-        int cmdValue  = int.Parse(decoded.Substring(3, 2));
-        int dataLength = int.Parse(decoded.Substring(5, 4));
+        string header = prefix.Substring(0, 3);
+        int cmdValue  = int.Parse(prefix.Substring(3, 2));
+
+        byte[] largoBytes = _network.Receive(2);
+        int dataLength = (largoBytes[0] << 8) | largoBytes[1];
 
         string data = string.Empty;
         if (dataLength > 0)
