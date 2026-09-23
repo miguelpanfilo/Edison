@@ -69,6 +69,18 @@ public class VehicleRepository : IVehicleRepository
         }
     }
 
+    public bool TryReleaseUnit(string modelName)
+    {
+        lock (_lock)
+        {
+            if (!_vehicles.TryGetValue(modelName, out VehicleDto? vehicle) || vehicle.ReservedUnits <= 0)
+                return false;
+
+            vehicle.ReservedUnits--;
+            return true;
+        }
+    }
+
     public IReadOnlyList<VehicleDto> GetAll()
     {
         lock (_lock)

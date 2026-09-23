@@ -66,6 +66,7 @@ public class ClientHandler
                     CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
                     CommandCode.UploadImage => HandleUploadImage(request),
                     CommandCode.RequestReservation => HandleRequestReservation(request),
+                    CommandCode.CancelReservation => HandleCancelReservation(request),
                     CommandCode.GetVehicle => HandleGetVehicle(request),
                     CommandCode.GetHistory => HandleGetHistory(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
@@ -395,6 +396,7 @@ public class ClientHandler
             case CommandCode.DeleteVehicle: return "solicita dar de baja un modelo";
             case CommandCode.UploadImage: return "envía la imagen de un modelo";
             case CommandCode.RequestReservation: return "solicita una reserva";
+            case CommandCode.CancelReservation: return "solicita cancelar una reserva";
             case CommandCode.GetHistory: return "consulta su historial";
             default:return cmd.ToString();
         }
@@ -440,6 +442,29 @@ public class ClientHandler
         Console.WriteLine($"Historial de '{_authenticatedUsername}' consultado ({activities.Count} actividad/es).");
 
         return new Message { Header = "RES", Cmd = CommandCode.GetHistory, Data = data };
+    }
+
+    private Message HandleCancelReservation(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.CancelReservation, StatusCode.NotAuthenticated);
+
+        Guid reservationId;
+        try
+        {
+            reservationId = ReservationCodec.DecodeCancellation(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.CancelReservation, StatusCode.InvalidData);
+        }
+
+        StatusCode status = _reservationService.CancelReservation(reservationId, _authenticatedUsername!);
+        if (status == StatusCode.Ok)
+            _historyService.Register(_authenticatedUsername!, "CancelReservation", reservationId.ToString());
+
+        Console.WriteLine($"Cancelación de reserva '{reservationId}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+        return BuildResponse(CommandCode.CancelReservation, status);
     }
 
     private static Message BuildResponse(CommandCode cmd, StatusCode status)

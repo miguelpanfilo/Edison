@@ -50,4 +50,22 @@ public class ReservationService : IReservationService
 
         return (StatusCode.Ok, reservation.Id);
     }
+
+    public StatusCode CancelReservation(Guid reservationId, string requestingUsername)
+    {
+        if (reservationId == Guid.Empty)
+            return StatusCode.InvalidData;
+
+        ReservationDto? reservation = _reservationRepository.GetById(reservationId);
+        if (reservation == null ||
+            !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
+            return StatusCode.NotFound;
+
+        if (!_reservationRepository.TryCancel(reservationId, requestingUsername, out string? modelName))
+            return StatusCode.OperationNotAllowed;
+
+        return _vehicleRepository.TryReleaseUnit(modelName!)
+            ? StatusCode.Ok
+            : StatusCode.InternalError;
+    }
 }

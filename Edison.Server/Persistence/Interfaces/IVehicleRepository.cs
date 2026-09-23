@@ -14,5 +14,7 @@ public interface IVehicleRepository
 
     bool TryReserveUnit(string modelName);
 
+    bool TryReleaseUnit(string modelName);
+
     IReadOnlyList<VehicleDto> GetAll();
 }
