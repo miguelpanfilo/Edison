@@ -1,5 +1,6 @@
 using Edison.Client.Models;
 using Edison.Client.Network;
+using Edison.Common.Models;
 using Edison.Common.Protocol;
 
 namespace Edison.Client.Services;
@@ -45,5 +46,21 @@ public class ReservationClientService
         });
 
         return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
+    }
+
+    public (StatusCode Status, List<ReservationDto>? Reservations) GetReservations()
+    {
+        Message response = _client.SendAndReceive(new Message
+        {
+            Header = "REQ",
+            Cmd = CommandCode.GetReservations,
+            Data = string.Empty
+        });
+
+        StringReader sr = new StringReader(response.Data);
+        StatusCode status = (StatusCode)FieldDecoder.DecodeInt(sr);
+        return status == StatusCode.Ok
+            ? (status, ReservationCodec.DecodeReservationList(sr))
+            : (status, null);
     }
 }

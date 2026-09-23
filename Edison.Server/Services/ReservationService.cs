@@ -31,14 +31,15 @@ public class ReservationService : IReservationService
         if (!_vehicleRepository.TryReserveUnit(vehicleModelName))
             return (StatusCode.NoStock, Guid.Empty);
 
+        DateTime now = DateTime.Now;
         ReservationDto reservation = new ReservationDto
         {
             Id                 = Guid.NewGuid(),
             VehicleModelName   = vehicleModelName,
             RequestingUsername = requestingUsername,
-            CreationDate       = DateTime.Now,
+            CreationDate       = now,
             State              = ReservationState.Pending,
-            LastUpdateDate     = DateTime.Now
+            LastUpdateDate     = now
         };
 
         _reservationRepository.Add(reservation);
@@ -67,5 +68,12 @@ public class ReservationService : IReservationService
         return _vehicleRepository.TryReleaseUnit(modelName!)
             ? StatusCode.Ok
             : StatusCode.InternalError;
+    }
+
+    public IReadOnlyList<ReservationDto> GetReservations(string requestingUsername)
+    {
+        return _reservationRepository.GetByUsername(requestingUsername)
+            .OrderByDescending(r => r.CreationDate)
+            .ToList();
     }
 }

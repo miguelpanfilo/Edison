@@ -67,6 +67,7 @@ public class ClientHandler
                     CommandCode.UploadImage => HandleUploadImage(request),
                     CommandCode.RequestReservation => HandleRequestReservation(request),
                     CommandCode.CancelReservation => HandleCancelReservation(request),
+                    CommandCode.GetReservations => HandleGetReservations(request),
                     CommandCode.GetVehicle => HandleGetVehicle(request),
                     CommandCode.GetHistory => HandleGetHistory(request),
                     _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
@@ -397,6 +398,7 @@ public class ClientHandler
             case CommandCode.UploadImage: return "envía la imagen de un modelo";
             case CommandCode.RequestReservation: return "solicita una reserva";
             case CommandCode.CancelReservation: return "solicita cancelar una reserva";
+            case CommandCode.GetReservations: return "consulta sus reservas";
             case CommandCode.GetHistory: return "consulta su historial";
             default:return cmd.ToString();
         }
@@ -465,6 +467,19 @@ public class ClientHandler
 
         Console.WriteLine($"Cancelación de reserva '{reservationId}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
         return BuildResponse(CommandCode.CancelReservation, status);
+    }
+
+    private Message HandleGetReservations(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.GetReservations, StatusCode.NotAuthenticated);
+
+        IReadOnlyList<ReservationDto> reservations = _reservationService.GetReservations(_authenticatedUsername!);
+        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2)
+            + ReservationCodec.EncodeReservationList(reservations);
+
+        Console.WriteLine($"Reservas de '{_authenticatedUsername}' consultadas ({reservations.Count} reserva/s).");
+        return new Message { Header = "RES", Cmd = CommandCode.GetReservations, Data = data };
     }
 
     private static Message BuildResponse(CommandCode cmd, StatusCode status)
