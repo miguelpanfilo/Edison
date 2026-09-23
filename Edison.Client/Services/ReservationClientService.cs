@@ -34,4 +34,16 @@ public class ReservationClientService
             ReservationId = ReservationCodec.DecodeConfirmation(sr)
         };
     }
+
+    public StatusCode CancelReservation(Guid reservationId)
+    {
+        Message response = _client.SendAndReceive(new Message
+        {
+            Header = "REQ",
+            Cmd = CommandCode.CancelReservation,
+            Data = ReservationCodec.EncodeCancellation(reservationId)
+        });
+
+        return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
+    }
 }

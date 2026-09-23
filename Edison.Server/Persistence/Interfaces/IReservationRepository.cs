@@ -11,4 +11,6 @@ public interface IReservationRepository
     List<ReservationDto> GetByUsername(string username);
 
     bool TryUpdate(Guid id, Action<ReservationDto> update);
+
+    bool TryCancel(Guid id, string username, out string? vehicleModelName);
 }

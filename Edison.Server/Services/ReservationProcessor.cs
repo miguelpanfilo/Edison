@@ -30,14 +30,17 @@ public class ReservationProcessor
         bool vehicleExists = _vehicleRepository.GetByName(reservation.VehicleModelName) != null;
         ReservationState newState = vehicleExists ? ReservationState.Confirmed : ReservationState.Rejected;
 
+        bool transitioned = false;
         _reservationRepository.TryUpdate(_reservationId, r =>
         {
             if (r.State != ReservationState.Pending)
                 return;
             r.State = newState;
             r.LastUpdateDate = DateTime.Now;
+            transitioned = true;
         });
 
-        Console.WriteLine($"Reserva {_reservationId} resuelta: {newState}.");
+        if (transitioned)
+            Console.WriteLine($"Reserva {_reservationId} resuelta: {newState}.");
     }
 }

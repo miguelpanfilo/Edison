@@ -21,4 +21,14 @@ public static class ReservationCodec
     {
         return Guid.Parse(FieldDecoder.DecodeText(reader));
     }
+
+    public static string EncodeCancellation(Guid reservationId)
+    {
+        return FieldEncoder.EncodeText(reservationId.ToString());
+    }
+
+    public static Guid DecodeCancellation(StringReader reader)
+    {
+        return Guid.Parse(FieldDecoder.DecodeText(reader));
+    }
 }
