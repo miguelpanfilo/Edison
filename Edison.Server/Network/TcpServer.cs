@@ -30,6 +30,9 @@ public class TcpServer
         IReservationRepository reservationRepository = new ReservationRepository();
         IReservationService reservationService = new ReservationService(vehicleRepository, reservationRepository, ServerConfig.ReservationConfirmationSeconds);
 
+        IActivityRepository activityRepository = new ActivityRepository();
+        IHistoryService historyService = new HistoryService(activityRepository);
+
         _listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         IPEndPoint endpoint = new IPEndPoint(IPAddress.Any, port);
         _listener.Bind(endpoint);
@@ -37,13 +40,14 @@ public class TcpServer
 
         Console.WriteLine($"Servidor escuchando en puerto {port}. Imágenes en '{Path.GetFullPath(imagesFolder)}'.");
 
-        Thread acceptThread = new Thread(() => AcceptLoop(authService, vehicleService, reservationService, imageStorage));
+        Thread acceptThread = new Thread(() => AcceptLoop(authService, vehicleService, reservationService, historyService, imageStorage));
         acceptThread.IsBackground = true;
         acceptThread.Start();
     }
 
     private void AcceptLoop(IAuthService authService, IVehicleService vehicleService,
-                            IReservationService reservationService, IImageStorage imageStorage)
+                            IReservationService reservationService, IHistoryService historyService,
+                            IImageStorage imageStorage)
     {
         while (true)
         {
@@ -59,7 +63,7 @@ public class TcpServer
 
             ClientHandler? handler = null;
             handler = new ClientHandler(
-                clientSocket, clientId, authService, vehicleService, reservationService, imageStorage,
+                clientSocket, clientId, authService, vehicleService, reservationService, historyService, imageStorage,
                 onDisconnect: () =>
                 {
                     lock (_lockHandlers)
