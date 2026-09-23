@@ -2,7 +2,7 @@ using Edison.Server.Configuration;
 using Edison.Server.Network;
 
 TcpServer server = new TcpServer();
-server.Start(ServerConfig.Port, ServerConfig.ImagesFolder);
+server.Start(ServerConfig.Port, ServerConfig.ImagesFolder, ServerConfig.LoadSampleData);
 
 Console.WriteLine("Escriba 'salir' para cerrar el servidor.");
 

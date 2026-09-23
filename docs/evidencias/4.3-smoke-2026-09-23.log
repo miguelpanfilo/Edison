@@ -1,0 +1,39 @@
+Datos de prueba cargados: demo1, demo2, demo3 y tres modelos.
+Servidor escuchando en puerto 63506. Imágenes en '/var/folders/1l/7z9tc3252dg3xt34p2pmp0mm0000gn/T/edison-smoke-441b845338254916b41afb049bf951cc'.
+Cliente #1 conectado.
+Cliente #3 conectado.
+Cliente #2 conectado.
+Cliente #1 solicita iniciar sesión.
+Login de 'demo1'. Estado: Ok
+Cliente #2 solicita iniciar sesión.
+Login de 'demo2'. Estado: Ok
+Cliente #3 solicita iniciar sesión.
+Login de 'demo3'. Estado: Ok
+Cliente #3 GetVehicle.
+Consulta de detalle de 'BYD Dolphin' por cliente #3.
+Cliente #2 solicita dar de alta un modelo.
+Cliente #1 solicita una reserva.
+Cliente #3 solicita listar/filtrar vehículos.
+Alta de modelo 'Nissan Leaf' por 'demo2'. Estado: Ok
+Reserva de 'BYD Dolphin' por 'demo1'. Estado: Ok
+Cliente #3 listó vehículos (4 resultado/s).
+Cliente #1 consulta su historial.
+Historial de 'demo1' consultado (2 actividad/es).
+Cliente #2 consulta su historial.
+Historial de 'demo2' consultado (2 actividad/es).
+Cliente #3 consulta su historial.
+Historial de 'demo3' consultado (1 actividad/es).
+Cliente #3 solicita registrar usuario.
+Cliente #3 solicitud RegisterUser falló: FormatException — The input string 'ABCD' was not in a correct format.
+Cliente #3 solicita listar/filtrar vehículos.
+Cliente #3 listó vehículos (1 resultado/s).
+Cliente #4 conectado.
+Cliente #2 GetVehicle.
+Consulta de detalle de 'Nissan Leaf' por cliente #2.
+Cliente #3 GetVehicle.
+Consulta de detalle de 'BYD Dolphin' por cliente #3.
+OK: 3 clientes simultáneos, datos precargados, error recuperable y aislamiento de desconexión
+Cliente #3 desconectado.
+Cliente #1 desconectado.
+Cliente #4 desconectado.
+Cliente #2 desconectado.

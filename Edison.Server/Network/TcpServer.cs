@@ -18,12 +18,17 @@ public class TcpServer
     private readonly List<ClientHandler> _activeHandlers = new();
     private readonly object _lockHandlers = new();
 
-    public void Start(int port, string imagesFolder)
+    public void Start(int port, string imagesFolder, bool loadSampleData = false)
     {
         UserRepository userRepository = new UserRepository();
         IAuthService authService = new AuthService(userRepository);
 
         VehicleRepository vehicleRepository = new VehicleRepository();
+        if (loadSampleData)
+        {
+            SampleDataSeeder.Load(userRepository, vehicleRepository);
+            Console.WriteLine("Datos de prueba cargados: demo1, demo2, demo3 y tres modelos.");
+        }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
         IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
 
