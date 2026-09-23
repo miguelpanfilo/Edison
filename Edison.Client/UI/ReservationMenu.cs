@@ -1,5 +1,6 @@
 using Edison.Client.Models;
 using Edison.Client.Services;
+using Edison.Common.Models;
 using Edison.Common.Protocol;
 
 namespace Edison.Client.UI;
@@ -85,5 +86,44 @@ public class ReservationMenu
                 Console.WriteLine($"Error al cancelar la reserva (código {(int)status:D2}).");
                 break;
         }
+    }
+
+    public void ShowReservations()
+    {
+        Console.WriteLine("\n*** Mis reservas ***");
+        var (status, reservations) = _reservationService.GetReservations();
+
+        if (status != StatusCode.Ok)
+        {
+            Console.WriteLine($"Error al consultar reservas (código {(int)status:D2}).");
+            return;
+        }
+
+        if (reservations!.Count == 0)
+        {
+            Console.WriteLine("No tiene reservas registradas.");
+            return;
+        }
+
+        foreach (ReservationDto reservation in reservations)
+        {
+            Console.WriteLine($"\nID: {reservation.Id}");
+            Console.WriteLine($"Modelo: {reservation.VehicleModelName}");
+            Console.WriteLine($"Creación: {reservation.CreationDate:dd/MM/yyyy HH:mm:ss}");
+            Console.WriteLine($"Estado: {DescribeState(reservation.State)}");
+            Console.WriteLine($"Última actualización: {reservation.LastUpdateDate:dd/MM/yyyy HH:mm:ss}");
+        }
+    }
+
+    private static string DescribeState(ReservationState state)
+    {
+        return state switch
+        {
+            ReservationState.Pending => "Pendiente",
+            ReservationState.Confirmed => "Confirmada",
+            ReservationState.Rejected => "Rechazada",
+            ReservationState.Cancelled => "Cancelada",
+            _ => state.ToString()
+        };
     }
 }
