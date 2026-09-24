@@ -31,14 +31,15 @@ public class ReservationService : IReservationService
         if (!_vehicleRepository.TryReserveUnit(vehicleModelName))
             return (StatusCode.NoStock, Guid.Empty);
 
+        DateTime now = DateTime.Now;
         ReservationDto reservation = new ReservationDto
         {
             Id                 = Guid.NewGuid(),
             VehicleModelName   = vehicleModelName,
             RequestingUsername = requestingUsername,
-            CreationDate       = DateTime.Now,
+            CreationDate       = now,
             State              = ReservationState.Pending,
-            LastUpdateDate     = DateTime.Now
+            LastUpdateDate     = now
         };
 
         _reservationRepository.Add(reservation);
@@ -49,5 +50,30 @@ public class ReservationService : IReservationService
         thread.Start();
 
         return (StatusCode.Ok, reservation.Id);
+    }
+
+    public StatusCode CancelReservation(Guid reservationId, string requestingUsername)
+    {
+        if (reservationId == Guid.Empty)
+            return StatusCode.InvalidData;
+
+        ReservationDto? reservation = _reservationRepository.GetById(reservationId);
+        if (reservation == null ||
+            !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
+            return StatusCode.NotFound;
+
+        if (!_reservationRepository.TryCancel(reservationId, requestingUsername, out string? modelName))
+            return StatusCode.OperationNotAllowed;
+
+        return _vehicleRepository.TryReleaseUnit(modelName!)
+            ? StatusCode.Ok
+            : StatusCode.InternalError;
+    }
+
+    public IReadOnlyList<ReservationDto> GetReservations(string requestingUsername)
+    {
+        return _reservationRepository.GetByUsername(requestingUsername)
+            .OrderByDescending(r => r.CreationDate)
+            .ToList();
     }
 }

@@ -60,8 +60,8 @@ public class MainMenu
                     case "4":  _vehicleMenu.ShowSearch(); Pause(); break;
                     case "5":  _vehicleMenu.ShowDetail(); Pause(); break;
                     case "6":  _reservationMenu.ShowRequestReservation(); Pause(); break;
-                    case "7":
-                    case "8":  Console.WriteLine("[Próximamente]"); Pause(); break;
+                    case "7":  _reservationMenu.ShowCancelReservation(); Pause(); break;
+                    case "8":  _reservationMenu.ShowReservations(); Pause(); break;
                     case "9":  _historyMenu.ShowHistory(); Pause(); break;
                     case "10": _authMenu.ShowLogout(); Pause(); break;
                     case "0":  return;

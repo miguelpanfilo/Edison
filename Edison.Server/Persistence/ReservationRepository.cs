@@ -41,6 +41,23 @@ public class ReservationRepository : IReservationRepository
         }
     }
 
+    public bool TryCancel(Guid id, string username, out string? vehicleModelName)
+    {
+        lock (_lock)
+        {
+            vehicleModelName = null;
+            if (!_reservations.TryGetValue(id, out ReservationDto? reservation) ||
+                !string.Equals(reservation.RequestingUsername, username, StringComparison.OrdinalIgnoreCase) ||
+                reservation.State is not (ReservationState.Pending or ReservationState.Confirmed))
+                return false;
+
+            reservation.State = ReservationState.Cancelled;
+            reservation.LastUpdateDate = DateTime.Now;
+            vehicleModelName = reservation.VehicleModelName;
+            return true;
+        }
+    }
+
     private static ReservationDto Copy(ReservationDto original)
     {
         return new ReservationDto

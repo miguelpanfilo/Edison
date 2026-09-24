@@ -58,33 +58,34 @@ public class ClientHandler
                 Message response;
                 try
                 {
-                    response = request.Cmd switch
-                    {
-                        CommandCode.RegisterUser => HandleRegister(request),
-                        CommandCode.Login => HandleLogin(request),
-                        CommandCode.Logout => HandleLogout(request),
-                        CommandCode.AddVehicle => HandleAddVehicle(request),
-                        CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
-                        CommandCode.ListVehicles => HandleListVehicles(request),
-                        CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
-                        CommandCode.UploadImage => HandleUploadImage(request),
-                        CommandCode.RequestReservation => HandleRequestReservation(request),
-                        CommandCode.GetVehicle => HandleGetVehicle(request),
-                        CommandCode.GetHistory => HandleGetHistory(request),
-                        _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
-                    };
-                }
-                catch (Exception ex) when (request.Cmd != CommandCode.UploadImage &&
-                                           ex is not SocketException && ex is not IOException &&
-                                           ex is not OutOfMemoryException)
-                {
-                    StatusCode status = ex is FormatException or OverflowException or ArgumentException
-                        ? StatusCode.InvalidData
-                        : StatusCode.InternalError;
-                    Console.WriteLine($"Cliente #{_clientId} solicitud {request.Cmd} falló: {ex.GetType().Name} — {ex.Message}");
-                    response = BuildResponse(request.Cmd, status);
-                }
-
+response = request.Cmd switch
+                      {
+                          CommandCode.RegisterUser => HandleRegister(request),
+                          CommandCode.Login => HandleLogin(request),
+                          CommandCode.Logout => HandleLogout(request),
+                          CommandCode.AddVehicle => HandleAddVehicle(request),
+                          CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
+                          CommandCode.ListVehicles => HandleListVehicles(request),
+                          CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
+                          CommandCode.UploadImage => HandleUploadImage(request),
+                          CommandCode.RequestReservation => HandleRequestReservation(request),
+                          CommandCode.CancelReservation => HandleCancelReservation(request),
+                          CommandCode.GetReservations => HandleGetReservations(request),
+                          CommandCode.GetVehicle => HandleGetVehicle(request),
+                          CommandCode.GetHistory => HandleGetHistory(request),
+                          _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
+                      };
+                  }
+                  catch (Exception ex) when (request.Cmd != CommandCode.UploadImage &&
+                                             ex is not SocketException && ex is not IOException &&
+                                             ex is not OutOfMemoryException)
+                  {
+                      StatusCode status = ex is FormatException or OverflowException or ArgumentException
+                          ? StatusCode.InvalidData
+                          : StatusCode.InternalError;
+                      Console.WriteLine($"Cliente #{_clientId} solicitud {request.Cmd} falló: {ex.GetType().Name} — {ex.Message}");
+                      response = BuildResponse(request.Cmd, status);
+                  }
                 writer.Write(response);
             }
             catch (SocketException)
@@ -409,6 +410,8 @@ public class ClientHandler
             case CommandCode.DeleteVehicle: return "solicita dar de baja un modelo";
             case CommandCode.UploadImage: return "envía la imagen de un modelo";
             case CommandCode.RequestReservation: return "solicita una reserva";
+            case CommandCode.CancelReservation: return "solicita cancelar una reserva";
+            case CommandCode.GetReservations: return "consulta sus reservas";
             case CommandCode.GetHistory: return "consulta su historial";
             default:return cmd.ToString();
         }
@@ -454,6 +457,42 @@ public class ClientHandler
         Console.WriteLine($"Historial de '{_authenticatedUsername}' consultado ({activities.Count} actividad/es).");
 
         return new Message { Header = "RES", Cmd = CommandCode.GetHistory, Data = data };
+    }
+
+    private Message HandleCancelReservation(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.CancelReservation, StatusCode.NotAuthenticated);
+
+        Guid reservationId;
+        try
+        {
+            reservationId = ReservationCodec.DecodeCancellation(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.CancelReservation, StatusCode.InvalidData);
+        }
+
+        StatusCode status = _reservationService.CancelReservation(reservationId, _authenticatedUsername!);
+        if (status == StatusCode.Ok)
+            _historyService.Register(_authenticatedUsername!, "CancelReservation", reservationId.ToString());
+
+        Console.WriteLine($"Cancelación de reserva '{reservationId}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+        return BuildResponse(CommandCode.CancelReservation, status);
+    }
+
+    private Message HandleGetReservations(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.GetReservations, StatusCode.NotAuthenticated);
+
+        IReadOnlyList<ReservationDto> reservations = _reservationService.GetReservations(_authenticatedUsername!);
+        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2)
+            + ReservationCodec.EncodeReservationList(reservations);
+
+        Console.WriteLine($"Reservas de '{_authenticatedUsername}' consultadas ({reservations.Count} reserva/s).");
+        return new Message { Header = "RES", Cmd = CommandCode.GetReservations, Data = data };
     }
 
     private static Message BuildResponse(CommandCode cmd, StatusCode status)
