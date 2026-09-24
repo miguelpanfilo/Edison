@@ -55,24 +55,37 @@ public class ClientHandler
                     continue;
                 }
 
-                Message response = request.Cmd switch
+                Message response;
+                try
                 {
-                    CommandCode.RegisterUser => HandleRegister(request),
-                    CommandCode.Login => HandleLogin(request),
-                    CommandCode.Logout => HandleLogout(request),
-                    CommandCode.AddVehicle => HandleAddVehicle(request),
-                    CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
-                    CommandCode.ListVehicles => HandleListVehicles(request),
-                    CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
-                    CommandCode.UploadImage => HandleUploadImage(request),
-                    CommandCode.RequestReservation => HandleRequestReservation(request),
-                    CommandCode.CancelReservation => HandleCancelReservation(request),
-                    CommandCode.GetReservations => HandleGetReservations(request),
-                    CommandCode.GetVehicle => HandleGetVehicle(request),
-                    CommandCode.GetHistory => HandleGetHistory(request),
-                    _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
-                };
-
+                    response = request.Cmd switch
+                    {
+                        CommandCode.RegisterUser => HandleRegister(request),
+                        CommandCode.Login => HandleLogin(request),
+                        CommandCode.Logout => HandleLogout(request),
+                        CommandCode.AddVehicle => HandleAddVehicle(request),
+                        CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
+                        CommandCode.ListVehicles => HandleListVehicles(request),
+                        CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
+                        CommandCode.UploadImage => HandleUploadImage(request),
+                        CommandCode.RequestReservation => HandleRequestReservation(request),
+                        CommandCode.CancelReservation => HandleCancelReservation(request),
+                        CommandCode.GetReservations => HandleGetReservations(request),
+                        CommandCode.GetVehicle => HandleGetVehicle(request),
+                        CommandCode.GetHistory => HandleGetHistory(request),
+                        _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
+                    };
+                }
+                catch (Exception ex) when (request.Cmd != CommandCode.UploadImage &&
+                                           ex is not SocketException && ex is not IOException &&
+                                           ex is not OutOfMemoryException)
+                {
+                    StatusCode status = ex is FormatException or OverflowException or ArgumentException
+                        ? StatusCode.InvalidData
+                        : StatusCode.InternalError;
+                    Console.WriteLine($"Cliente #{_clientId} solicitud {request.Cmd} falló: {ex.GetType().Name} — {ex.Message}");
+                    response = BuildResponse(request.Cmd, status);
+                }
                 writer.Write(response);
             }
             catch (SocketException)

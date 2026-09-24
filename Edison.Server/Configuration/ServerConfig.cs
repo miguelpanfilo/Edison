@@ -8,6 +8,15 @@ public static class ServerConfig
     private const string DefaultImagesFolder = "Imagenes";
     private const int DefaultReservationConfirmationSeconds = 10;
 
+    public static bool LoadSampleData
+    {
+        get
+        {
+            string? value = ConfigurationManager.AppSettings["CargarDatosDePrueba"];
+            return bool.TryParse(value, out bool enabled) && enabled;
+        }
+    }
+
     public static int Port
     {
         get
