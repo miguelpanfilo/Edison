@@ -41,6 +41,14 @@ public class ReservationProcessor
         });
 
         if (transitioned)
-            Console.WriteLine($"Reserva {_reservationId} resuelta: {newState}.");
+        {
+            string stateLabel = newState switch
+            {
+                ReservationState.Confirmed => "Confirmada",
+                ReservationState.Rejected  => "Rechazada",
+                _                          => newState.ToString()
+            };
+            Console.WriteLine($"Reserva {_reservationId} resuelta: {stateLabel}.");
+        }
     }
 }
