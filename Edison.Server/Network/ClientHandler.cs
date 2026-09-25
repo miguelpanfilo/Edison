@@ -413,6 +413,8 @@ public class ClientHandler
             case CommandCode.CancelReservation: return "solicita cancelar una reserva";
             case CommandCode.GetReservations: return "consulta sus reservas";
             case CommandCode.GetHistory: return "consulta su historial";
+            case CommandCode.GetVehicle: return "consulta detalle de un modelo";
+            case CommandCode.DownloadImage: return "descarga la imagen de un modelo";
             default:return cmd.ToString();
         }
     }
