@@ -15,5 +15,7 @@ try
 }
 catch (System.Net.Sockets.SocketException)
 {
-    Console.WriteLine("\nLa conexión con el servidor se cerró inesperadamente.");
+    Console.WriteLine("\nNo se pudo conectar al servidor. Verificá que esté en ejecución.");
+    Console.WriteLine("Presioná cualquier tecla para salir...");
+    Console.ReadKey();
 }

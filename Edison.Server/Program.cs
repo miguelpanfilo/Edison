@@ -2,7 +2,17 @@ using Edison.Server.Configuration;
 using Edison.Server.Network;
 
 TcpServer server = new TcpServer();
-server.Start(ServerConfig.Port, ServerConfig.ImagesFolder, ServerConfig.LoadSampleData);
+try
+{
+    server.Start(ServerConfig.Port, ServerConfig.ImagesFolder, ServerConfig.LoadSampleData);
+}
+catch (System.Net.Sockets.SocketException ex)
+{
+    Console.WriteLine($"\nNo se pudo iniciar el servidor: {ex.Message}");
+    Console.WriteLine("Presioná cualquier tecla para salir...");
+    Console.ReadKey();
+    return;
+}
 
 Console.WriteLine("Escriba 'salir' para cerrar el servidor.");
 
