@@ -58,25 +58,28 @@ public class VehicleService : IVehicleService
 
     public StatusCode Update(string modelName, VehicleDto newData, string requestingUsername)
     {
-        VehicleDto? vehicle = _vehicleRepository.GetByName(modelName);
-        if (vehicle == null)
-            return StatusCode.NotFound;
-
-        if (vehicle.CreatorUsername != requestingUsername)
-            return StatusCode.OperationNotAllowed;
-
-        if (newData.Stock < vehicle.ReservedUnits)
-            return StatusCode.InvalidData;
-
-        _vehicleRepository.TryUpdate(modelName, v =>
+        StatusCode status = StatusCode.Ok;
+        bool found = _vehicleRepository.TryUpdate(modelName, v =>
         {
+            if (v.CreatorUsername != requestingUsername)
+            {
+                status = StatusCode.OperationNotAllowed;
+                return;
+            }
+
+            if (newData.Stock < v.ReservedUnits)
+            {
+                status = StatusCode.InvalidData;
+                return;
+            }
+
             v.Description = newData.Description;
             v.Price = newData.Price;
             v.PromisedDeliveryDate = newData.PromisedDeliveryDate;
             v.Stock = newData.Stock;
         });
 
-        return StatusCode.Ok;
+        return found ? status : StatusCode.NotFound;
     }
 
     public VehicleDto? GetDetail(string modelName)
