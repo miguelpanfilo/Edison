@@ -14,7 +14,7 @@ public class MainMenu
 
     public MainMenu(TcpClient client)
     {
-        _authMenu = new AuthMenu(client);
+        _authMenu = new AuthMenu(new AuthClientService(client));
         _vehicleMenu = new VehicleMenu(new VehicleClientService(client));
         _reservationMenu = new ReservationMenu(new ReservationClientService(client));
         _historyMenu = new HistoryMenu(new HistoryClientService(client));

@@ -1,4 +1,4 @@
-using Edison.Client.Network;
+using Edison.Client.Services;
 using Edison.Client.Session;
 using Edison.Common.Protocol;
 
@@ -6,11 +6,11 @@ namespace Edison.Client.UI;
 
 public class AuthMenu
 {
-    private readonly TcpClient _client;
+    private readonly AuthClientService _authService;
 
-    public AuthMenu(TcpClient client)
+    public AuthMenu(AuthClientService authService)
     {
-        _client = client;
+        _authService = authService;
     }
 
     public void ShowRegister()
@@ -28,14 +28,7 @@ public class AuthMenu
             return;
         }
 
-        Message response = _client.SendAndReceive(new Message
-        {
-            Header = "REQ",
-            Cmd = CommandCode.RegisterUser,
-            Data = FieldEncoder.EncodeText(username) + FieldEncoder.EncodeText(password)
-        });
-
-        StatusCode status = (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
+        StatusCode status = _authService.Register(username, password);
 
         if (status == StatusCode.Ok)
             Console.WriteLine($"Usuario '{username}' registrado correctamente.");
@@ -60,14 +53,7 @@ public class AuthMenu
             return;
         }
 
-        Message response = _client.SendAndReceive(new Message
-        {
-            Header= "REQ",
-            Cmd= CommandCode.Login,
-            Data= FieldEncoder.EncodeText(username) + FieldEncoder.EncodeText(password)
-        });
-
-        StatusCode status = (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
+        StatusCode status = _authService.Login(username, password);
 
         if (status == StatusCode.Ok)
         {
@@ -82,14 +68,7 @@ public class AuthMenu
 
     public void ShowLogout()
     {
-        Message response = _client.SendAndReceive(new Message
-        {
-            Header= "REQ",
-            Cmd= CommandCode.Logout,
-            Data= string.Empty
-        });
-
-        StatusCode status = (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
+        StatusCode status = _authService.Logout();
 
         if (status == StatusCode.Ok)
         {
