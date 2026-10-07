@@ -1,46 +1,48 @@
-using System.Configuration;
-
 namespace Edison.Server.Configuration;
 
 public static class ServerConfig
 {
-    private const int DefaultPort = 5000;
-    private const string DefaultImagesFolder = "Imagenes";
-    private const int DefaultReservationConfirmationSeconds = 10;
+    public static readonly int Port;
+    public static readonly string ImagesFolder;
+    public static readonly int ReservationConfirmationSeconds;
+    public static readonly string DbConnectionString;
+    public static readonly bool LoadSampleData;
 
-    public static bool LoadSampleData
+    static ServerConfig()
     {
-        get
-        {
-            string? value = ConfigurationManager.AppSettings["CargarDatosDePrueba"];
-            return bool.TryParse(value, out bool enabled) && enabled;
-        }
+        Port= ReadInt("EDISON_PUERTO", 5000);
+        ImagesFolder = ReadString("EDISON_CARPETA_IMAGENES", "Imagenes");
+        ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);
+        DbConnectionString = ReadRequired("EDISON_DB_CONN");
+        LoadSampleData = ReadBool("EDISON_CARGAR_DATOS", false);
     }
 
-    public static int Port
+    private static string ReadRequired(string variable)
     {
-        get
+        string? value = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrWhiteSpace(value))
         {
-            string? value = ConfigurationManager.AppSettings["Puerto"];
-            return int.TryParse(value, out int port) ? port : DefaultPort;
+            Console.Error.WriteLine($"Error: la variable de entorno requerida '{variable}' no está definida.");
+            Environment.Exit(1);
         }
+        return value!;
     }
 
-    public static string ImagesFolder
+    private static int ReadInt(string variable, int defaultValue)
     {
-        get
-        {
-            string? value = ConfigurationManager.AppSettings["CarpetaImagenes"];
-            return string.IsNullOrWhiteSpace(value) ? DefaultImagesFolder : value;
-        }
+        string? value = Environment.GetEnvironmentVariable(variable);
+        return int.TryParse(value, out int result) ? result : defaultValue;
     }
 
-    public static int ReservationConfirmationSeconds
+    private static string ReadString(string variable, string defaultValue)
     {
-        get
-        {
-            string? value = ConfigurationManager.AppSettings["TiempoConfirmacionReservaSegundos"];
-            return int.TryParse(value, out int seconds) ? seconds : DefaultReservationConfirmationSeconds;
-        }
+        string? value = Environment.GetEnvironmentVariable(variable);
+        return string.IsNullOrWhiteSpace(value) ? defaultValue : value;
+    }
+
+    private static bool ReadBool(string variable, bool defaultValue)
+    {
+        string? value = Environment.GetEnvironmentVariable(variable);
+        return bool.TryParse(value, out bool result) ? result : defaultValue;
     }
 }
