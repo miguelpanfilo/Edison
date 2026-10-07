@@ -9,7 +9,6 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Edison.Common\Edison.Common.csproj" />
-        <PackageReference Include="System.Configuration.ConfigurationManager" Version="6.0.1" />
     </ItemGroup>
 
 </Project>
