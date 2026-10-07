@@ -46,27 +46,19 @@ chmod +x Edison.Client
 
 ## Configuración del servidor
 
-Archivo: `Edison.Server.dll.config` (en la misma carpeta que el ejecutable)
+La configuración se realiza mediante variables de entorno. Si `EDISON_DB_CONN` no está definida, el servidor muestra un mensaje de error y termina.
 
-```xml
-<appSettings>
-  <add key="Puerto"                          value="5000" />
-  <add key="CarpetaImagenes"                 value="Imagenes" />
-  <add key="TiempoConfirmacionReservaSegundos" value="10" />
-  <add key="CargarDatosDePrueba"             value="true" />
-</appSettings>
-```
-
-| Clave | Descripción | Valor por defecto |
+| Variable | Descripción | Valor por defecto |
 |---|---|---|
-| `Puerto` | Puerto TCP en el que escucha el servidor | `5000` |
-| `CarpetaImagenes` | Carpeta donde se almacenan las imágenes de los modelos. Puede ser relativa al ejecutable o una ruta absoluta | `Imagenes` |
-| `TiempoConfirmacionReservaSegundos` | Segundos que espera el servidor antes de confirmar o rechazar una reserva pendiente | `10` |
-| `CargarDatosDePrueba` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar | `true` |
+| `EDISON_PUERTO` | Puerto TCP en el que escucha el servidor | `5000` |
+| `EDISON_CARPETA_IMAGENES` | Carpeta donde se almacenan las imágenes de los modelos | `Imagenes` |
+| `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS` | Segundos antes de confirmar o rechazar una reserva pendiente | `10` |
+| `EDISON_DB_CONN` | Cadena de conexión a la base de datos | **requerida** |
+| `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar | `false` |
 
 ### Datos de prueba precargados
 
-Cuando `CargarDatosDePrueba` es `true`, el servidor inicia con:
+Cuando `EDISON_CARGAR_DATOS=true`, el servidor inicia con:
 
 **Usuarios** (contraseña `demo1234` para todos):
 - `demo1`, `demo2`, `demo3`
@@ -80,21 +72,12 @@ Cuando `CargarDatosDePrueba` es `true`, el servidor inicia con:
 
 ## Configuración del cliente
 
-Archivo: `Edison.Client.dll.config` (en la misma carpeta que el ejecutable)
-
-```xml
-<appSettings>
-  <add key="ServidorIp"    value="127.0.0.1" />
-  <add key="ServidorPuerto" value="5000" />
-</appSettings>
-```
-
-| Clave | Descripción | Valor por defecto |
+| Variable | Descripción | Valor por defecto |
 |---|---|---|
-| `ServidorIp` | Dirección IP del servidor al que conectarse | `127.0.0.1` |
-| `ServidorPuerto` | Puerto del servidor | `5000` |
+| `EDISON_SERVIDOR_IP` | Dirección IP del servidor al que conectarse | `127.0.0.1` |
+| `EDISON_SERVIDOR_PUERTO` | Puerto del servidor | `5000` |
 
-Si el servidor corre en otra máquina, cambiar `ServidorIp` por la IP correspondiente.
+Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP correspondiente.
 
 ---
 
@@ -125,3 +108,43 @@ Si el servidor corre en otra máquina, cambiar `ServidorIp` por la IP correspond
 ### Cerrar el servidor
 
 Escribir `salir` en la consola del servidor y presionar Enter. El servidor cerrará todas las conexiones activas antes de terminar.
+
+---
+
+## Docker
+
+### Requisitos
+
+- Docker instalado ([descargar](https://www.docker.com/products/docker-desktop))
+
+### Construir la imagen del servidor
+
+Desde la raíz de la solución:
+
+```bash
+docker build -t edison-server -f Edison.Server/Dockerfile .
+```
+
+### Correr el servidor
+
+```bash
+docker run \
+  -e EDISON_PUERTO=5000 \
+  -e EDISON_DB_CONN=<cadena-de-conexion> \
+  -e EDISON_CARPETA_IMAGENES=/app/imagenes \
+  -v /ruta/host/imagenes:/app/imagenes \
+  -p 5000:5000 \
+  edison-server
+```
+
+El volumen `-v /ruta/host/imagenes:/app/imagenes` permite que las imágenes escritas dentro del contenedor sean accesibles desde la máquina host. Reemplazar `/ruta/host/imagenes` por la carpeta local deseada.
+
+En PowerShell se puede usar `${PWD}` para la ruta actual:
+
+```powershell
+docker run -e EDISON_PUERTO=5000 -e EDISON_DB_CONN=placeholder -e EDISON_CARPETA_IMAGENES=/app/imagenes -v "${PWD}/imagenes:/app/imagenes" -p 5000:5000 edison-server
+```
+
+### Variables de entorno en Docker
+
+Las variables sin valor por defecto deben pasarse siempre con `-e`. Las que tienen default (ver tabla de configuración del servidor) pueden omitirse si se acepta el valor predeterminado.
