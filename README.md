@@ -144,7 +144,3 @@ En PowerShell se puede usar `${PWD}` para la ruta actual:
 ```powershell
 docker run -e EDISON_PUERTO=5000 -e EDISON_DB_CONN=placeholder -e EDISON_CARPETA_IMAGENES=/app/imagenes -v "${PWD}/imagenes:/app/imagenes" -p 5000:5000 edison-server
 ```
-
-### Variables de entorno en Docker
-
-Las variables sin valor por defecto deben pasarse siempre con `-e`. Las que tienen default (ver tabla de configuración del servidor) pueden omitirse si se acepta el valor predeterminado.
