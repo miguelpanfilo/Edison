@@ -67,6 +67,12 @@ public class VehicleService : IVehicleService
                 return;
             }
 
+            if (v.Stock - v.ReservedUnits <= 0)
+            {
+                status = StatusCode.OperationNotAllowed;
+                return;
+            }
+
             if (newData.Stock < v.ReservedUnits)
             {
                 status = StatusCode.InvalidData;
