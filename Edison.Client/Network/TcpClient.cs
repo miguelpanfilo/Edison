@@ -15,7 +15,8 @@ public class TcpClient
     public void Connect(string ip, int port)
     {
         _socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        IPEndPoint endpoint = new IPEndPoint(IPAddress.Parse(ip), port);
+        IPAddress address = Dns.GetHostAddresses(ip).First(a => a.AddressFamily == AddressFamily.InterNetwork);
+        IPEndPoint endpoint = new IPEndPoint(address, port);
         _socket.Connect(endpoint);
 
         _network = new NetworkHelper(_socket);
