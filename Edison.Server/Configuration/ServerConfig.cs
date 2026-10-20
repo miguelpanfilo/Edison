@@ -13,7 +13,7 @@ public static class ServerConfig
         Port= ReadInt("EDISON_PUERTO", 5000);
         ImagesFolder = ReadString("EDISON_CARPETA_IMAGENES", "Imagenes");
         ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);
-        DbConnectionString = ReadString("EDISON_DB_CONN", string.Empty);
+        DbConnectionString = ReadString("EDISON_DB_CONN", "server=localhost;port=3307;user=root;password=miguel;database=edison");
         LoadSampleData = ReadBool("EDISON_CARGAR_DATOS", false);
     }
 

@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Edison.Server": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "EDISON_DB_CONN": "server=localhost;port=3307;user=root;password=miguel;database=edison"
+      }
+    }
+  }
+}
