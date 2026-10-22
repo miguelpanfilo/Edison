@@ -107,7 +107,7 @@ Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP co
 
 ### Cerrar el servidor
 
-Presionar `Ctrl+C` para cerrar el servidor. El servidor cancela la aceptación y la E/S pendiente, y espera que las sesiones liberen sus recursos antes de terminar.
+Escribir `salir` en la consola del servidor y presionar Enter. El servidor cerrará todas las conexiones activas antes de terminar.
 
 ---
 
