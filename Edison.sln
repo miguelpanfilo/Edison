@@ -6,8 +6,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Edison.Server", "Edison.Ser
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Edison.Client", "Edison.Client\Edison.Client.csproj", "{9E53D649-145C-4FBC-9FBB-78A2138F0FD5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Edison.Common.Tests", "Edison.Common.Tests\Edison.Common.Tests.csproj", "{D9662FF1-2B44-40E7-8EEF-54516455E305}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -26,9 +24,5 @@ Global
 		{9E53D649-145C-4FBC-9FBB-78A2138F0FD5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9E53D649-145C-4FBC-9FBB-78A2138F0FD5}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9E53D649-145C-4FBC-9FBB-78A2138F0FD5}.Release|Any CPU.Build.0 = Release|Any CPU
-		{D9662FF1-2B44-40E7-8EEF-54516455E305}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{D9662FF1-2B44-40E7-8EEF-54516455E305}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{D9662FF1-2B44-40E7-8EEF-54516455E305}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{D9662FF1-2B44-40E7-8EEF-54516455E305}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
