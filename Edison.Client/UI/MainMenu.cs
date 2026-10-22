@@ -26,7 +26,7 @@ public class MainMenu
         Console.ReadLine();
     }
 
-    public void Show()
+    public async Task ShowAsync()
     {
         while (true)
         {
@@ -54,16 +54,16 @@ public class MainMenu
                 switch (Console.ReadLine())
                 {
 
-                    case "1":  _vehicleMenu.ShowAdd(); Pause(); break;
-                    case "2":  _vehicleMenu.ShowUpdate(); Pause(); break;
-                    case "3":  _vehicleMenu.ShowDelete(); Pause(); break;
-                    case "4":  _vehicleMenu.ShowSearch(); Pause(); break;
-                    case "5":  _vehicleMenu.ShowDetail(); Pause(); break;
-                    case "6":  _reservationMenu.ShowRequestReservation(); Pause(); break;
-                    case "7":  _reservationMenu.ShowCancelReservation(); Pause(); break;
-                    case "8":  _reservationMenu.ShowReservations(); Pause(); break;
-                    case "9":  _historyMenu.ShowHistory(); Pause(); break;
-                    case "10": _authMenu.ShowLogout(); Pause(); break;
+                    case "1":  await _vehicleMenu.ShowAddAsync(); Pause(); break;
+                    case "2":  await _vehicleMenu.ShowUpdateAsync(); Pause(); break;
+                    case "3":  await _vehicleMenu.ShowDeleteAsync(); Pause(); break;
+                    case "4":  await _vehicleMenu.ShowSearchAsync(); Pause(); break;
+                    case "5":  await _vehicleMenu.ShowDetailAsync(); Pause(); break;
+                    case "6":  await _reservationMenu.ShowRequestReservationAsync(); Pause(); break;
+                    case "7":  await _reservationMenu.ShowCancelReservationAsync(); Pause(); break;
+                    case "8":  await _reservationMenu.ShowReservationsAsync(); Pause(); break;
+                    case "9":  await _historyMenu.ShowHistoryAsync(); Pause(); break;
+                    case "10": await _authMenu.ShowLogoutAsync(); Pause(); break;
                     case "0":  return;
                     default:   Console.WriteLine("Opción inválida."); break;
                 }
@@ -77,8 +77,8 @@ public class MainMenu
 
                 switch (Console.ReadLine())
                 {
-                    case "1":_authMenu.ShowRegister(); Pause(); break;
-                    case "2":_authMenu.ShowLogin(); Pause(); break;
+                    case "1":await _authMenu.ShowRegisterAsync(); Pause(); break;
+                    case "2":await _authMenu.ShowLoginAsync(); Pause(); break;
                     case "0":return;
                     default:Console.WriteLine("Opción inválida."); break;
                 }

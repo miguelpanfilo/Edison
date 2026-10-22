@@ -13,11 +13,11 @@ public class HistoryMenu
         _historyService = historyService;
     }
 
-    public void ShowHistory()
+    public async Task ShowHistoryAsync()
     {
         Console.WriteLine("\n*** Historial de actividades ***");
 
-        var (status, activities) = _historyService.GetHistory();
+        var (status, activities) = await _historyService.GetHistoryAsync();
 
         if (status != StatusCode.Ok)
         {

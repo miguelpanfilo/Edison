@@ -13,7 +13,7 @@ public class AuthMenu
         _authService = authService;
     }
 
-    public void ShowRegister()
+    public async Task ShowRegisterAsync()
     {
         Console.WriteLine("\n*** Registrarse ***");
         Console.Write("Nombre de usuario: ");
@@ -28,7 +28,7 @@ public class AuthMenu
             return;
         }
 
-        StatusCode status = _authService.Register(username, password);
+        StatusCode status = await _authService.RegisterAsync(username, password);
 
         if (status == StatusCode.Ok)
             Console.WriteLine($"Usuario '{username}' registrado correctamente.");
@@ -38,7 +38,7 @@ public class AuthMenu
             Console.WriteLine($"Error inesperado (código {(int)status:D2}).");
     }
 
-    public void ShowLogin()
+    public async Task ShowLoginAsync()
     {
         Console.WriteLine("\n*** Iniciar sesión ***");
         Console.Write("Nombre de usuario: ");
@@ -53,7 +53,7 @@ public class AuthMenu
             return;
         }
 
-        StatusCode status = _authService.Login(username, password);
+        StatusCode status = await _authService.LoginAsync(username, password);
 
         if (status == StatusCode.Ok)
         {
@@ -66,9 +66,9 @@ public class AuthMenu
             Console.WriteLine($"Error inesperado (código {(int)status:D2}).");
     }
 
-    public void ShowLogout()
+    public async Task ShowLogoutAsync()
     {
-        StatusCode status = _authService.Logout();
+        StatusCode status = await _authService.LogoutAsync();
 
         if (status == StatusCode.Ok)
         {

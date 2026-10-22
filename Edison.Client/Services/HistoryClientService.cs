@@ -13,9 +13,9 @@ public class HistoryClientService
         _client = client;
     }
 
-    public (StatusCode Status, List<ActivityDto>? Activities) GetHistory()
+    public async Task<(StatusCode Status, List<ActivityDto>? Activities)> GetHistoryAsync()
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.GetHistory,

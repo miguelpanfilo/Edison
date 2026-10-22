@@ -14,7 +14,7 @@ public class ReservationMenu
         _reservationService = reservationService;
     }
 
-    public void ShowRequestReservation()
+    public async Task ShowRequestReservationAsync()
     {
         Console.WriteLine("\n*** Solicitar reserva ***");
 
@@ -27,7 +27,7 @@ public class ReservationMenu
             return;
         }
 
-        ReservationResult result = _reservationService.RequestReservation(modelName);
+        ReservationResult result = await _reservationService.RequestReservationAsync(modelName);
 
         switch (result.Status)
         {
@@ -52,7 +52,7 @@ public class ReservationMenu
         }
     }
 
-    public void ShowCancelReservation()
+    public async Task ShowCancelReservationAsync()
     {
         Console.WriteLine("\n*** Cancelar reserva ***");
         Console.Write("ID de la reserva: ");
@@ -64,7 +64,7 @@ public class ReservationMenu
             return;
         }
 
-        StatusCode status = _reservationService.CancelReservation(reservationId);
+        StatusCode status = await _reservationService.CancelReservationAsync(reservationId);
         switch (status)
         {
             case StatusCode.Ok:
@@ -88,10 +88,10 @@ public class ReservationMenu
         }
     }
 
-    public void ShowReservations()
+    public async Task ShowReservationsAsync()
     {
         Console.WriteLine("\n*** Mis reservas ***");
-        var (status, reservations) = _reservationService.GetReservations();
+        var (status, reservations) = await _reservationService.GetReservationsAsync();
 
         if (status != StatusCode.Ok)
         {
