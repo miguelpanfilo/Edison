@@ -1,29 +1,33 @@
+using System.Runtime.InteropServices;
 using Edison.Server.Configuration;
 using Edison.Server.Network;
 
-TcpServer server = new TcpServer();
+using var shutdown = new CancellationTokenSource();
+ConsoleCancelEventHandler onCancel = (_, args) =>
+{
+    args.Cancel = true;
+    shutdown.Cancel();
+};
+Console.CancelKeyPress += onCancel;
+using var termination = OperatingSystem.IsWindows() ? null :
+    PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+    {
+        context.Cancel = true;
+        shutdown.Cancel();
+    });
+
 try
 {
-    server.Start(ServerConfig.Port, ServerConfig.ImagesFolder, ServerConfig.LoadSampleData);
+    TcpServer server = new TcpServer();
+    await server.StartAsync(ServerConfig.Port, ServerConfig.ImagesFolder, ServerConfig.LoadSampleData, shutdown.Token);
+    Console.WriteLine("Servidor cerrado.");
 }
 catch (System.Net.Sockets.SocketException ex)
 {
-    Console.WriteLine($"\nNo se pudo iniciar el servidor: {ex.Message}");
-    Console.WriteLine("Presioná cualquier tecla para salir...");
-    Console.ReadKey();
-    return;
+    Console.Error.WriteLine($"No se pudo ejecutar el servidor: {ex.Message}");
+    Environment.ExitCode = 1;
 }
-
-Console.WriteLine("Escriba 'salir' para cerrar el servidor.");
-
-while (true)
+finally
 {
-    string? input = Console.ReadLine();
-    if (string.Equals(input?.Trim(), "salir", StringComparison.OrdinalIgnoreCase))
-        break;
+    Console.CancelKeyPress -= onCancel;
 }
-
-Console.WriteLine("Cerrando conexiones activas...");
-server.ShutdownAll();
-server.Stop();
-Console.WriteLine("Servidor cerrado.");

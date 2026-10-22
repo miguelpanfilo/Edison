@@ -12,14 +12,13 @@ namespace Edison.Server.Network;
 
 public class TcpServer
 {
-    private Socket? _listener;
-    private int _clientCount = 0;
+    private int _clientCount;
 
-    private readonly List<ClientHandler> _activeHandlers = new();
-    private readonly object _lockHandlers = new();
-
-    public void Start(int port, string imagesFolder, bool loadSampleData = false)
+    public async Task StartAsync(int port, string imagesFolder, bool loadSampleData = false,
+                                 CancellationToken cancellationToken = default)
     {
+        using var sessionsCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken sessionToken = sessionsCancellation.Token;
         UserRepository userRepository = new UserRepository();
         IAuthService authService = new AuthService(userRepository);
 
@@ -38,64 +37,34 @@ public class TcpServer
         IActivityRepository activityRepository = new ActivityRepository();
         IHistoryService historyService = new HistoryService(activityRepository);
 
-        _listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         IPEndPoint endpoint = new IPEndPoint(IPAddress.Any, port);
-        _listener.Bind(endpoint);
-        _listener.Listen(10);
+        listener.Bind(endpoint);
+        listener.Listen(10);
 
         Console.WriteLine($"Servidor escuchando en puerto {port}. Imágenes en '{Path.GetFullPath(imagesFolder)}'.");
 
-        Thread acceptThread = new Thread(() => AcceptLoop(authService, vehicleService, reservationService, historyService, imageStorage));
-        acceptThread.IsBackground = true;
-        acceptThread.Start();
-    }
-
-    private void AcceptLoop(IAuthService authService, IVehicleService vehicleService,
-                            IReservationService reservationService, IHistoryService historyService,
-                            IImageStorage imageStorage)
-    {
-        while (true)
+        var sessions = new List<Task>();
+        try
         {
-            Socket clientSocket;
-            try
+            while (true)
             {
-                clientSocket = _listener!.Accept();
+                Socket clientSocket = await listener.AcceptAsync(sessionToken);
+                int clientId = Interlocked.Increment(ref _clientCount);
+                var handler = new ClientHandler(clientSocket, clientId, authService, vehicleService,
+                                                reservationService, historyService, imageStorage);
+                sessions.RemoveAll(task => task.IsCompletedSuccessfully);
+                sessions.Add(handler.HandleAsync(sessionToken));
             }
-            catch (SocketException) { break; }
-            catch (ObjectDisposedException) { break; }
-
-            int clientId = Interlocked.Increment(ref _clientCount);
-
-            ClientHandler? handler = null;
-            handler = new ClientHandler(
-                clientSocket, clientId, authService, vehicleService, reservationService, historyService, imageStorage,
-                onDisconnect: () =>
-                {
-                    lock (_lockHandlers)
-                        _activeHandlers.Remove(handler!);
-                }
-            );
-
-            lock (_lockHandlers)
-                _activeHandlers.Add(handler);
-
-            Thread thread = new Thread(handler.Handle) { IsBackground = true };
-            thread.Start();
         }
-    }
-
-    public void Stop()
-    {
-        _listener?.Close();
-    }
-
-    public void ShutdownAll()
-    {
-        List<ClientHandler> snapshot;
-        lock (_lockHandlers)
-            snapshot = new List<ClientHandler>(_activeHandlers);
-
-        foreach (ClientHandler handler in snapshot)
-            handler.RequestDisconnect();
+        catch (OperationCanceledException) when (sessionToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            listener.Close();
+            await sessionsCancellation.CancelAsync();
+            await Task.WhenAll(sessions);
+        }
     }
 }

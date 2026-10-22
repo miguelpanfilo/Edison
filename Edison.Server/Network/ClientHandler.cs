@@ -16,13 +16,11 @@ public class ClientHandler
     private readonly IReservationService _reservationService;
     private readonly IHistoryService _historyService;
     private readonly IImageStorage _imageStorage;
-    private readonly Action _onDisconnect;
-    private NetworkHelper? _network;
     private string? _authenticatedUsername;
 
     public ClientHandler(Socket socket, int clientId, IAuthService authService,
                          IVehicleService vehicleService, IReservationService reservationService,
-                         IHistoryService historyService, IImageStorage imageStorage, Action onDisconnect)
+                         IHistoryService historyService, IImageStorage imageStorage)
     {
         _socket = socket;
         _clientId = clientId;
@@ -31,27 +29,23 @@ public class ClientHandler
         _reservationService = reservationService;
         _historyService = historyService;
         _imageStorage = imageStorage;
-        _onDisconnect = onDisconnect;
     }
 
-    public void Handle()
+    public async Task HandleAsync(CancellationToken cancellationToken = default)
     {
+        using var socket = _socket;
         Console.WriteLine($"Cliente #{_clientId} conectado.");
-        _network = new NetworkHelper(_socket);
-        FrameReader reader = new FrameReader(_network);
-        FrameWriter writer = new FrameWriter(_network);
-        bool connected = true;
-
-        while (connected)
+        try
         {
-            try
+            using var stream = new NetworkStream(socket, ownsSocket: false);
+            while (true)
             {
-                Message request = reader.Read();
+                Message request = await FrameReader.ReadAsync(stream, cancellationToken);
                 Console.WriteLine($"Cliente #{_clientId} {DescribeCommand(request.Cmd)}.");
 
                 if (request.Cmd == CommandCode.DownloadImage)
                 {
-                    HandleDownloadImage(request, writer);
+                    await HandleDownloadImageAsync(request, stream, cancellationToken);
                     continue;
                 }
 
@@ -67,7 +61,7 @@ public class ClientHandler
                         CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
                         CommandCode.ListVehicles => HandleListVehicles(request),
                         CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
-                        CommandCode.UploadImage => HandleUploadImage(request),
+                        CommandCode.UploadImage => await HandleUploadImageAsync(request, stream, cancellationToken),
                         CommandCode.RequestReservation => HandleRequestReservation(request),
                         CommandCode.CancelReservation => HandleCancelReservation(request),
                         CommandCode.GetReservations => HandleGetReservations(request),
@@ -78,7 +72,7 @@ public class ClientHandler
                 }
                 catch (Exception ex) when (request.Cmd != CommandCode.UploadImage &&
                                            ex is not SocketException && ex is not IOException &&
-                                           ex is not OutOfMemoryException)
+                                           ex is not OutOfMemoryException && ex is not OperationCanceledException)
                 {
                     StatusCode status = ex is FormatException or OverflowException or ArgumentException
                         ? StatusCode.InvalidData
@@ -86,29 +80,24 @@ public class ClientHandler
                     Console.WriteLine($"Cliente #{_clientId} solicitud {request.Cmd} falló: {ex.GetType().Name} — {ex.Message}");
                     response = BuildResponse(request.Cmd, status);
                 }
-                writer.Write(response);
-            }
-            catch (SocketException)
-            {
-                connected = false;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Cliente #{_clientId} error inesperado: {ex.GetType().Name} — {ex.Message}");
-                connected = false;
+                await FrameWriter.WriteAsync(stream, response, cancellationToken);
             }
         }
-
-        Console.WriteLine($"Cliente #{_clientId} desconectado.");
-        _onDisconnect();
-        try { _network.Disconnect(); }
-        catch (Exception) { }
-    }
-
-    public void RequestDisconnect()
-    {
-        try { _socket.Close(); }
-        catch (ObjectDisposedException) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is SocketException or IOException)
+        {
+            Console.WriteLine($"Cliente #{_clientId} conexión terminada: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Cliente #{_clientId} error inesperado: {ex.GetType().Name} — {ex.Message}");
+        }
+        finally
+        {
+            Console.WriteLine($"Cliente #{_clientId} desconectado.");
+        }
     }
 
     private Message HandleLogin(Message request)
@@ -234,7 +223,7 @@ public class ClientHandler
         return BuildResponse(CommandCode.UpdateVehicle, status);
     }
 
-    private Message HandleUploadImage(Message request)
+    private async Task<Message> HandleUploadImageAsync(Message request, Stream stream, CancellationToken cancellationToken)
     {
         // El cliente ya mandó los bytes de la imagen detrás de la trama: aunque se rechace,
         // hay que consumirlos para que el stream quede alineado con la próxima trama.
@@ -254,7 +243,7 @@ public class ClientHandler
 
         if (status != StatusCode.Ok)
         {
-            FileTransfer.Discard(_network!, upload.SizeInBytes);
+            await FileTransfer.DiscardAsync(stream, upload.SizeInBytes, cancellationToken);
             Console.WriteLine($"Imagen para '{upload.ModelName}' rechazada. Estado: {DescribeStatus(status)}");
             return BuildResponse(CommandCode.UploadImage, status);
         }
@@ -264,23 +253,23 @@ public class ClientHandler
         FileStream file;
         try
         {
-            file = new FileStream(tempPath, FileMode.Create, FileAccess.Write);
+            file = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, FileTransfer.BlockSize, FileOptions.Asynchronous);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Console.WriteLine($"No se pudo crear '{tempPath}': {ex.Message}");
-            FileTransfer.Discard(_network!, upload.SizeInBytes);
+            await FileTransfer.DiscardAsync(stream, upload.SizeInBytes, cancellationToken);
             return BuildResponse(CommandCode.UploadImage, StatusCode.InternalError);
         }
 
         try
         {
-            using (file)
+            await using (file)
             {
-                FileTransfer.Receive(_network!, file, upload.SizeInBytes);
+                await FileTransfer.ReceiveAsync(stream, file, upload.SizeInBytes, cancellationToken);
             }
         }
-        catch (SocketException)
+        catch
         {
             Console.WriteLine($"Imagen '{tempPath}' incompleta, se elimina.");
             _imageStorage.Delete(tempPath);
@@ -343,7 +332,7 @@ public class ClientHandler
         return new Message { Header = "RES", Cmd = CommandCode.GetVehicle, Data = detail };
     }
 
-    private void HandleDownloadImage(Message request, FrameWriter writer)
+    private async Task HandleDownloadImageAsync(Message request, Stream stream, CancellationToken cancellationToken)
     {
         string modelName;
         try
@@ -352,24 +341,25 @@ public class ClientHandler
         }
         catch (FormatException)
         {
-            writer.Write(BuildResponse(CommandCode.DownloadImage, StatusCode.InvalidData));
+            await FrameWriter.WriteAsync(stream, BuildResponse(CommandCode.DownloadImage, StatusCode.InvalidData), cancellationToken);
             return;
         }
 
         VehicleDto? vehicle = _vehicleService.GetDetail(modelName);
         if (vehicle?.ImagePath == null || !File.Exists(vehicle.ImagePath))
         {
-            writer.Write(BuildResponse(CommandCode.DownloadImage, StatusCode.NotFound));
+            await FrameWriter.WriteAsync(stream, BuildResponse(CommandCode.DownloadImage, StatusCode.NotFound), cancellationToken);
             return;
         }
 
         FileInfo fileInfo = new FileInfo(vehicle.ImagePath);
         string meta = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + VehicleCodec.EncodeDownloadImageMeta(fileInfo.Extension, fileInfo.Length);
 
-        writer.Write(new Message { Header = "RES", Cmd = CommandCode.DownloadImage, Data = meta });
+        await FrameWriter.WriteAsync(stream, new Message { Header = "RES", Cmd = CommandCode.DownloadImage, Data = meta }, cancellationToken);
 
-        using FileStream source = fileInfo.OpenRead();
-        FileTransfer.Send(_network!, source, fileInfo.Length);
+        await using FileStream source = new FileStream(fileInfo.FullName, FileMode.Open, FileAccess.Read,
+            FileShare.Read, FileTransfer.BlockSize, FileOptions.Asynchronous);
+        await FileTransfer.SendAsync(stream, source, fileInfo.Length, cancellationToken);
 
         Console.WriteLine($"Imagen de '{modelName}' enviada a cliente #{_clientId} ({fileInfo.Length} bytes).");
     }
