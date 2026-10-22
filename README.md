@@ -46,7 +46,7 @@ chmod +x Edison.Client
 
 ## Configuración del servidor
 
-La configuración se realiza mediante variables de entorno. Si alguna variable requerida no está definida, el servidor muestra un mensaje de error y termina.
+La configuración se realiza mediante variables de entorno. Si alguna variable requerida no está definida, o si no se puede conectar a la base de datos, el servidor muestra un mensaje de error y termina.
 
 | Variable | Descripción | Valor por defecto |
 |---|---|---|
