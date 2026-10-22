@@ -33,6 +33,7 @@ artifacts/
 
 # dotenv / entornos locales
 .env
+*.env
 *.env.local
 **/Properties/launchSettings.json
 

@@ -62,12 +62,17 @@ La configuración se realiza mediante variables de entorno. Si alguna variable r
 
 ### Credenciales de la base de datos
 
-Las credenciales no se versionan. El repositorio incluye `.env.example` con las variables necesarias:
+Las credenciales no se versionan. Cada componente tiene su archivo de variables de entorno, y el repositorio incluye una plantilla de cada uno:
 
-1. Copiar `.env.example` como `.env` en la raíz de la solución.
-2. Completar `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD`.
+| Plantilla | Copiar como | Contenido |
+|---|---|---|
+| `server.env.variables` | `server.env` | Variables del servidor y de MySQL |
+| `client.env.variables` | `client.env` | Variables del cliente |
 
-El archivo `.env` está en `.gitignore`.
+1. Copiar cada plantilla con el nombre indicado, en la raíz de la solución.
+2. En `server.env`, completar `DB_PASSWORD`, `MYSQL_PASSWORD` (mismo valor que `DB_PASSWORD`) y `MYSQL_ROOT_PASSWORD`.
+
+Los archivos `*.env` están en `.gitignore`.
 
 Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edison.Server/Properties/launchSettings.json`, que también está en `.gitignore`:
 
@@ -95,17 +100,10 @@ En Rider, la configuración de ejecución debe ser de tipo **.NET Launch Setting
 El script `schema.sql` crea las tablas. Con Docker se ejecuta automáticamente al crear el contenedor de MySQL, montándolo en `/docker-entrypoint-initdb.d/`. Desde la raíz de la solución:
 
 ```bash
-docker run -d --name edison-mysql \
-  -e MYSQL_ROOT_PASSWORD=<contraseña-root> \
-  -e MYSQL_DATABASE=edison \
-  -e MYSQL_USER=edison \
-  -e MYSQL_PASSWORD=<contraseña> \
-  -p 3307:3306 \
-  -v "${PWD}/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro" \
-  mysql:8.0
+docker run -d --name edison-mysql --env-file server.env -p 3307:3306 -v "${PWD}/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro" mysql:8.0
 ```
 
-`MYSQL_DATABASE` es obligatoria: el script crea las tablas dentro de esa base. El script solo se ejecuta la primera vez que se crea el contenedor.
+El contenedor toma `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER` y `MYSQL_PASSWORD` de `server.env`. `MYSQL_DATABASE` es obligatoria: el script crea las tablas dentro de esa base. El script solo se ejecuta la primera vez que se crea el contenedor.
 
 Para verificar que las tablas existen:
 
