@@ -13,7 +13,7 @@ public static class ServerConfig
         Port= ReadInt("EDISON_PUERTO", 5000);
         ImagesFolder = ReadString("EDISON_CARPETA_IMAGENES", "Imagenes");
         ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);
-        DbConnectionString = ReadRequired("EDISON_DB_CONN");
+        DbConnectionString = ReadString("EDISON_DB_CONN", string.Empty);
         LoadSampleData = ReadBool("EDISON_CARGAR_DATOS", false);
     }
 
