@@ -15,22 +15,22 @@ public static class FileTransfer
 
     private static async Task CopyExactlyAsync(Stream source, Stream destination, long totalLength, CancellationToken cancellationToken)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(totalLength);
+        if (totalLength < 0)
+            throw new ArgumentOutOfRangeException(nameof(totalLength));
         cancellationToken.ThrowIfCancellationRequested();
         byte[] block = new byte[BlockSize];
         long remaining = totalLength;
         while (remaining > 0)
         {
             int count = (int)Math.Min(block.Length, remaining);
-            int read = await source.ReadAsync(block.AsMemory(0, count), cancellationToken);
+            int read = await source.ReadAsync(block, 0, count, cancellationToken);
             if (read == 0)
                 throw new EndOfStreamException($"El origen terminó antes de los {totalLength} bytes declarados.");
 
-            await destination.WriteAsync(block.AsMemory(0, read), cancellationToken);
+            await destination.WriteAsync(block, 0, read, cancellationToken);
             remaining -= read;
         }
     }
-
 
     public static void Send(NetworkHelper network, Stream source, long totalLength)
     {

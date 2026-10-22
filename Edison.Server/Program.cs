@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Edison.Server.Configuration;
 using Edison.Server.Network;
 
@@ -9,12 +8,6 @@ ConsoleCancelEventHandler onCancel = (_, args) =>
     shutdown.Cancel();
 };
 Console.CancelKeyPress += onCancel;
-using var termination = OperatingSystem.IsWindows() ? null :
-    PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
-    {
-        context.Cancel = true;
-        shutdown.Cancel();
-    });
 
 try
 {

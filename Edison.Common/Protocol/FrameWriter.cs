@@ -5,7 +5,6 @@ namespace Edison.Common.Protocol;
 
 public class FrameWriter
 {
-    // El llamador conserva la propiedad del stream y serializa las escrituras.
     public static async Task WriteAsync(Stream destination, Message message, CancellationToken cancellationToken = default)
     {
         byte[] data = Encoding.UTF8.GetBytes(message.Data);
@@ -20,8 +19,8 @@ public class FrameWriter
         prefix.CopyTo(header, 0);
         header[5] = (byte)(data.Length >> 8);
         header[6] = (byte)data.Length;
-        await destination.WriteAsync(header.AsMemory(), cancellationToken);
-        await destination.WriteAsync(data.AsMemory(), cancellationToken);
+        await destination.WriteAsync(header, 0, header.Length, cancellationToken);
+        await destination.WriteAsync(data, 0, data.Length, cancellationToken);
     }
 
     private readonly NetworkHelper _network;

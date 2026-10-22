@@ -8,10 +8,10 @@ public class FrameReader
     public static async Task<Message> ReadAsync(Stream source, CancellationToken cancellationToken = default)
     {
         byte[] header = new byte[7];
-        await source.ReadExactlyAsync(header.AsMemory(), cancellationToken);
+        await ReadBytesAsync(source, header, cancellationToken);
         int dataLength = (header[5] << 8) | header[6];
         byte[] data = new byte[dataLength];
-        await source.ReadExactlyAsync(data.AsMemory(), cancellationToken);
+        await ReadBytesAsync(source, data, cancellationToken);
 
         return new Message
         {
@@ -20,6 +20,20 @@ public class FrameReader
             DataLength = dataLength,
             Data = Encoding.UTF8.GetString(data)
         };
+    }
+
+    private static async Task ReadBytesAsync(Stream source, byte[] buffer, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        int offset = 0;
+        while (offset < buffer.Length)
+        {
+            int received = await source.ReadAsync(buffer, offset, buffer.Length - offset, cancellationToken);
+            if (received == 0)
+                throw new EndOfStreamException("La conexión terminó antes de completar la trama.");
+
+            offset += received;
+        }
     }
 
     private readonly NetworkHelper _network;

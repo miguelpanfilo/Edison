@@ -63,7 +63,7 @@ public class TcpServer
         finally
         {
             listener.Close();
-            await sessionsCancellation.CancelAsync();
+            sessionsCancellation.Cancel();
             await Task.WhenAll(sessions);
         }
     }
