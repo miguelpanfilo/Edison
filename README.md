@@ -88,9 +88,53 @@ Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edis
 }
 ```
 
+En Rider, la configuración de ejecución debe ser de tipo **.NET Launch Settings Profile** (Run → Edit Configurations → + → .NET Launch Settings Profile, con el perfil `Edison.Server`). La configuración de tipo .NET Project no lee `launchSettings.json`.
+
 ### Tablas
 
-El script `schema.sql` crea las tablas. Con Docker se ejecuta automáticamente al crear el contenedor de MySQL. Para ejecutarlo a mano sobre una base existente:
+El script `schema.sql` crea las tablas. Con Docker se ejecuta automáticamente al crear el contenedor de MySQL, montándolo en `/docker-entrypoint-initdb.d/`. Desde la raíz de la solución:
+
+```bash
+docker run -d --name edison-mysql \
+  -e MYSQL_ROOT_PASSWORD=<contraseña-root> \
+  -e MYSQL_DATABASE=edison \
+  -e MYSQL_USER=edison \
+  -e MYSQL_PASSWORD=<contraseña> \
+  -p 3307:3306 \
+  -v "${PWD}/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro" \
+  mysql:8.0
+```
+
+`MYSQL_DATABASE` es obligatoria: el script crea las tablas dentro de esa base. El script solo se ejecuta la primera vez que se crea el contenedor.
+
+Para verificar que las tablas existen:
+
+```bash
+docker exec -it edison-mysql mysql -u edison -p edison -e "SHOW TABLES;"
+```
+
+### Conexión desde MySQL Workbench
+
+1. En la pantalla de inicio, presionar **+** junto a "MySQL Connections".
+2. Completar:
+
+   | Campo | Valor |
+   |---|---|
+   | Connection Name | `Edison Docker` |
+   | Hostname | `127.0.0.1` |
+   | Port | `3307` |
+   | Username | valor de `DB_USER` |
+   | Password | **Store in Vault…** → valor de `DB_PASSWORD` |
+   | Default Schema | valor de `DB_NAME` |
+
+3. Presionar **Test Connection**. Debe indicar "Successfully made the MySQL connection".
+4. Abrir la conexión. En el panel **Schemas**, dentro de la base → **Tables**, se ven `Historial`, `Reservas`, `Usuarios` y `Vehiculos`.
+
+El puerto es `3307` (el del contenedor). Si en la máquina hay un MySQL instalado localmente, ese usa el `3306` y es un servidor distinto.
+
+### Ejecutar el script manualmente
+
+Para ejecutar el script a mano sobre una base existente:
 
 ```bash
 mysql -u <usuario> -p <nombre-base> < schema.sql
