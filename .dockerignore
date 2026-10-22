@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+.git/
+.github/
+.idea/
+.vs/
+*.user
+.env
+*.env
+**/Properties/launchSettings.json
+publish/
+Imagenes/
+imgs/
+tests/
