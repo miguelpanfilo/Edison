@@ -32,7 +32,9 @@ public class TcpServer
         IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
 
         IReservationRepository reservationRepository = new ReservationRepository();
-        IReservationService reservationService = new ReservationService(vehicleRepository, reservationRepository, ServerConfig.ReservationConfirmationSeconds);
+        var receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
+        var reservationService = new ReservationService(vehicleRepository, reservationRepository,
+            ServerConfig.ReservationConfirmationSeconds, receiptService);
 
         IActivityRepository activityRepository = new ActivityRepository();
         IHistoryService historyService = new HistoryService(activityRepository);
@@ -64,7 +66,14 @@ public class TcpServer
         {
             listener.Close();
             sessionsCancellation.Cancel();
-            await Task.WhenAll(sessions);
+            try
+            {
+                await Task.WhenAll(sessions);
+            }
+            finally
+            {
+                await reservationService.StopAsync();
+            }
         }
     }
 }
