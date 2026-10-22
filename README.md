@@ -46,15 +46,55 @@ chmod +x Edison.Client
 
 ## Configuración del servidor
 
-La configuración se realiza mediante variables de entorno. Si `EDISON_DB_CONN` no está definida, el servidor muestra un mensaje de error y termina.
+La configuración se realiza mediante variables de entorno. Si alguna variable requerida no está definida, el servidor muestra un mensaje de error y termina.
 
 | Variable | Descripción | Valor por defecto |
 |---|---|---|
 | `EDISON_PUERTO` | Puerto TCP en el que escucha el servidor | `5000` |
 | `EDISON_CARPETA_IMAGENES` | Carpeta donde se almacenan las imágenes de los modelos | `Imagenes` |
 | `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS` | Segundos antes de confirmar o rechazar una reserva pendiente | `10` |
-| `EDISON_DB_CONN` | Cadena de conexión a la base de datos | **requerida** |
 | `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar | `false` |
+| `DB_HOST` | Host del servidor MySQL | **requerida** |
+| `DB_PORT` | Puerto del servidor MySQL | `3306` |
+| `DB_NAME` | Nombre de la base de datos | **requerida** |
+| `DB_USER` | Usuario de la base de datos | **requerida** |
+| `DB_PASSWORD` | Contraseña del usuario de la base de datos | **requerida** |
+
+### Credenciales de la base de datos
+
+Las credenciales no se versionan. El repositorio incluye `.env.example` con las variables necesarias:
+
+1. Copiar `.env.example` como `.env` en la raíz de la solución.
+2. Completar `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD`.
+
+El archivo `.env` está en `.gitignore`.
+
+Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edison.Server/Properties/launchSettings.json`, que también está en `.gitignore`:
+
+```json
+{
+  "profiles": {
+    "Edison.Server": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DB_HOST": "localhost",
+        "DB_PORT": "3307",
+        "DB_NAME": "edison",
+        "DB_USER": "edison",
+        "DB_PASSWORD": "<contraseña>"
+      }
+    }
+  }
+}
+```
+
+### Tablas
+
+El script `schema.sql` crea las tablas. Con Docker se ejecuta automáticamente al crear el contenedor de MySQL. Para ejecutarlo a mano sobre una base existente:
+
+```bash
+mysql -u <usuario> -p <nombre-base> < schema.sql
+```
 
 ### Datos de prueba precargados
 
@@ -130,7 +170,11 @@ docker build -t edison-server -f Edison.Server/Dockerfile .
 ```bash
 docker run \
   -e EDISON_PUERTO=5000 \
-  -e EDISON_DB_CONN=<cadena-de-conexion> \
+  -e DB_HOST=<host> \
+  -e DB_PORT=3306 \
+  -e DB_NAME=edison \
+  -e DB_USER=<usuario> \
+  -e DB_PASSWORD=<contraseña> \
   -e EDISON_CARPETA_IMAGENES=/app/imagenes \
   -v /ruta/host/imagenes:/app/imagenes \
   -p 5000:5000 \
@@ -142,5 +186,5 @@ El volumen `-v /ruta/host/imagenes:/app/imagenes` permite que las imágenes escr
 En PowerShell se puede usar `${PWD}` para la ruta actual:
 
 ```powershell
-docker run -e EDISON_PUERTO=5000 -e EDISON_DB_CONN=placeholder -e EDISON_CARPETA_IMAGENES=/app/imagenes -v "${PWD}/imagenes:/app/imagenes" -p 5000:5000 edison-server
+docker run -e EDISON_PUERTO=5000 -e DB_HOST=<host> -e DB_NAME=edison -e DB_USER=<usuario> -e DB_PASSWORD=<contraseña> -e EDISON_CARPETA_IMAGENES=/app/imagenes -v "${PWD}/imagenes:/app/imagenes" -p 5000:5000 edison-server
 ```
