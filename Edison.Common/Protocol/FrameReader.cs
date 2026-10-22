@@ -5,6 +5,23 @@ namespace Edison.Common.Protocol;
 
 public class FrameReader
 {
+    public static async Task<Message> ReadAsync(Stream source, CancellationToken cancellationToken = default)
+    {
+        byte[] header = new byte[7];
+        await source.ReadExactlyAsync(header.AsMemory(), cancellationToken);
+        int dataLength = (header[5] << 8) | header[6];
+        byte[] data = new byte[dataLength];
+        await source.ReadExactlyAsync(data.AsMemory(), cancellationToken);
+
+        return new Message
+        {
+            Header = Encoding.UTF8.GetString(header, 0, 3),
+            Cmd = (CommandCode)int.Parse(Encoding.ASCII.GetString(header, 3, 2)),
+            DataLength = dataLength,
+            Data = Encoding.UTF8.GetString(data)
+        };
+    }
+
     private readonly NetworkHelper _network;
 
     public FrameReader(NetworkHelper network)
