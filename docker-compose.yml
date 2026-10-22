@@ -4,16 +4,15 @@ services:
     build:
       context: .
       dockerfile: Edison.Server/Dockerfile
-    environment:
-      EDISON_PUERTO: ${EDISON_PUERTO:-5000}
-      EDISON_CARPETA_IMAGENES: ${EDISON_CARPETA_IMAGENES:-/app/imagenes}
-      EDISON_TIEMPO_CONFIRMACION_SEGUNDOS: ${EDISON_TIEMPO_CONFIRMACION_SEGUNDOS:-10}
-      EDISON_CARGAR_DATOS: ${EDISON_CARGAR_DATOS:-false}
-      EDISON_DB_CONN: "server=mysql;port=3306;user=root;password=${MYSQL_ROOT_PASSWORD:-miguel};database=${MYSQL_DATABASE:-edison}"
+    env_file:
+      - server.env.variables
+      - path: server.env
+        required: false
     volumes:
-      - server-imagenes:/app/imagenes
+      - ./Imagenes:/app/imagenes
+      - ./Comprobantes:/app/comprobantes
     ports:
-      - "${EDISON_PUERTO:-5000}:${EDISON_PUERTO:-5000}"
+      - "5000:5000"
     depends_on:
       mysql:
         condition: service_healthy
@@ -23,9 +22,10 @@ services:
     build:
       context: .
       dockerfile: Edison.Client/Dockerfile
-    environment:
-      EDISON_SERVIDOR_IP: ${EDISON_SERVIDOR_IP:-server}
-      EDISON_SERVIDOR_PUERTO: ${EDISON_SERVIDOR_PUERTO:-5000}
+    env_file:
+      - client.env.variables
+      - path: client.env
+        required: false
     stdin_open: true
     tty: true
     depends_on:
@@ -33,9 +33,12 @@ services:
 
   mysql:
     image: mysql:8.0
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-miguel}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-edison}
+    env_file:
+      - server.env.variables
+      - path: server.env
+        required: false
+    ports:
+      - "3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
@@ -47,4 +50,3 @@ services:
 
 volumes:
   mysql-data:
-  server-imagenes:

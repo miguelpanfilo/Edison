@@ -37,6 +37,10 @@ artifacts/
 *.env.local
 **/Properties/launchSettings.json
 
+# Archivos generados por el servidor (montados como volumen en Docker)
+Imagenes/
+Comprobantes/
+
 # MSBuild Binary and Structured Log
 *.binlog
 
