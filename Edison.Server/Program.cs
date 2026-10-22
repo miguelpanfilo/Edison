@@ -17,6 +17,7 @@ if (!string.IsNullOrEmpty(ServerConfig.DbConnectionString))
     catch (Exception ex)
     {
         Console.WriteLine($"Error al conectar a base de datos: {ex.Message}");
+        return;
     }
 }
 
