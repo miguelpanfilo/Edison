@@ -34,7 +34,8 @@ public class TcpServer
         IReservationRepository reservationRepository = new ReservationRepository();
         IReservationService reservationService = new ReservationService(vehicleRepository, reservationRepository, ServerConfig.ReservationConfirmationSeconds);
 
-        IActivityRepository activityRepository = new ActivityRepository();
+        var db = new DatabaseConnection(ServerConfig.DbConnectionString);
+        IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
 
         using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
