@@ -1,0 +1,57 @@
+services:
+  server:
+    image: edison-server
+    build:
+      context: .
+      dockerfile: Edison.Server/Dockerfile
+    env_file:
+      - server.env.variables
+      - path: server.env
+        required: false
+    volumes:
+      - ./Imagenes:/app/imagenes
+      - ./Comprobantes:/app/comprobantes
+    ports:
+      - "5000:5000"
+    stdin_open: true
+    tty: true
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  client:
+    image: edison-client
+    build:
+      context: .
+      dockerfile: Edison.Client/Dockerfile
+    env_file:
+      - client.env.variables
+      - path: client.env
+        required: false
+    volumes:
+      - ./imgs:/app/imgs:ro
+      - ./Descargas:/app/descargas
+    stdin_open: true
+    tty: true
+    depends_on:
+      - server
+
+  mysql:
+    image: mysql:8.0
+    env_file:
+      - server.env.variables
+      - path: server.env
+        required: false
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mysql-data:

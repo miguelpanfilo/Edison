@@ -1,6 +1,6 @@
 using MySqlConnector;
 
-namespace Edison.Common.Database;
+namespace Edison.Server.Persistence;
 
 public class DatabaseConnection
 {

@@ -62,17 +62,16 @@ La configuración se realiza mediante variables de entorno. Si alguna variable r
 
 ### Credenciales de la base de datos
 
-Las credenciales no se versionan. Cada componente tiene su archivo de variables de entorno, y el repositorio incluye una plantilla de cada uno:
+El código no contiene credenciales. Las variables de entorno de cada componente se definen en archivos separados:
 
-| Plantilla | Copiar como | Contenido |
+| Archivo | Versionado | Contenido |
 |---|---|---|
-| `server.env.variables` | `server.env` | Variables del servidor y de MySQL |
-| `client.env.variables` | `client.env` | Variables del cliente |
+| `server.env.variables` | Sí | Variables del servidor y de MySQL, con valores de desarrollo |
+| `client.env.variables` | Sí | Variables del cliente |
+| `server.env` | No (`.gitignore`) | Opcional: redefine valores de `server.env.variables` |
+| `client.env` | No (`.gitignore`) | Opcional: redefine valores de `client.env.variables` |
 
-1. Copiar cada plantilla con el nombre indicado, en la raíz de la solución.
-2. En `server.env`, completar `DB_PASSWORD`, `MYSQL_PASSWORD` (mismo valor que `DB_PASSWORD`) y `MYSQL_ROOT_PASSWORD`.
-
-Los archivos `*.env` están en `.gitignore`.
+Con los valores de desarrollo el sistema funciona sin configuración adicional. Para usar otras credenciales, crear `server.env` con las variables a cambiar (por ejemplo `DB_PASSWORD`, `MYSQL_PASSWORD` con el mismo valor, y `MYSQL_ROOT_PASSWORD`). Si se cambian después de crear la base, hay que recrearla con `docker compose down -v`.
 
 Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edison.Server/Properties/launchSettings.json`, que también está en `.gitignore`:
 
@@ -86,7 +85,7 @@ Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edis
         "DB_PORT": "3307",
         "DB_NAME": "edison",
         "DB_USER": "edison",
-        "DB_PASSWORD": "<contraseña>"
+        "DB_PASSWORD": "edison_dev"
       }
     }
   }
@@ -97,18 +96,12 @@ En Rider, la configuración de ejecución debe ser de tipo **.NET Launch Setting
 
 ### Tablas
 
-El script `schema.sql` crea las tablas. Con Docker se ejecuta automáticamente al crear el contenedor de MySQL, montándolo en `/docker-entrypoint-initdb.d/`. Desde la raíz de la solución:
-
-```bash
-docker run -d --name edison-mysql --env-file server.env -p 3307:3306 -v "${PWD}/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro" mysql:8.0
-```
-
-El contenedor toma `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER` y `MYSQL_PASSWORD` de `server.env`. `MYSQL_DATABASE` es obligatoria: el script crea las tablas dentro de esa base. El script solo se ejecuta la primera vez que se crea el contenedor.
+El script `schema.sql` crea las tablas. Docker Compose lo monta en `/docker-entrypoint-initdb.d/` del servicio `mysql`, y MySQL lo ejecuta automáticamente la primera vez que se crea la base (ver [Docker Compose](#docker-compose)). El script crea las tablas dentro de la base indicada en `MYSQL_DATABASE`.
 
 Para verificar que las tablas existen:
 
 ```bash
-docker exec -it edison-mysql mysql -u edison -p edison -e "SHOW TABLES;"
+docker compose exec mysql mysql -u edison -p edison -e "SHOW TABLES;"
 ```
 
 ### Conexión desde MySQL Workbench
@@ -199,34 +192,65 @@ Escribir `salir` en la consola del servidor y presionar Enter. El servidor cerra
 
 - Docker instalado ([descargar](https://www.docker.com/products/docker-desktop))
 
-### Construir la imagen del servidor
+### Docker Compose
 
-Desde la raíz de la solución:
+El archivo `docker-compose.yml` define tres servicios: `mysql`, `server` y `client`. Desde la raíz de la solución:
+
+1. Levantar la base de datos y el servidor:
+   ```bash
+   docker compose up -d mysql server
+   ```
+   El servidor espera a que MySQL esté listo antes de iniciar. Para ver su salida:
+   ```bash
+   docker compose logs server
+   ```
+2. Ejecutar un cliente (interactivo):
+   ```bash
+   docker compose run client
+   ```
+   Se pueden abrir varios clientes ejecutando el comando en distintas terminales.
+
+Para detener todo:
+
+```bash
+docker compose down
+```
+
+Para borrar también los datos de la base:
+
+```bash
+docker compose down -v
+```
+
+| Servicio | Variables | Puerto en el host |
+|---|---|---|
+| `mysql` | `server.env.variables` (+ `server.env`) | `3307` |
+| `server` | `server.env.variables` (+ `server.env`) | `5000` |
+| `client` | `client.env.variables` (+ `client.env`) | — |
+
+### Acceso a imágenes y comprobantes desde el host
+
+El servidor guarda los archivos en carpetas montadas desde la raíz de la solución:
+
+| Carpeta en el host | Carpeta en el contenedor | Contenido |
+|---|---|---|
+| `./Imagenes` | `/app/imagenes` | Imágenes de los modelos |
+| `./Comprobantes` | `/app/comprobantes` | Comprobantes de reservas confirmadas |
+
+Docker crea las carpetas al levantar el servidor si no existen. Ambas están en `.gitignore`.
+
+El cliente también monta carpetas del host:
+
+| Carpeta en el host | Carpeta en el contenedor | Uso |
+|---|---|---|
+| `./imgs` | `/app/imgs` (solo lectura) | Imágenes para subir al dar de alta o modificar un modelo |
+| `./Descargas` | `/app/descargas` | Imágenes descargadas desde el cliente |
+
+Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, ingresá `/app/descargas`. Ambas carpetas están en `.gitignore`.
+
+### Construir las imágenes por separado
 
 ```bash
 docker build -t edison-server -f Edison.Server/Dockerfile .
-```
-
-### Correr el servidor
-
-```bash
-docker run \
-  -e EDISON_PUERTO=5000 \
-  -e DB_HOST=<host> \
-  -e DB_PORT=3306 \
-  -e DB_NAME=edison \
-  -e DB_USER=<usuario> \
-  -e DB_PASSWORD=<contraseña> \
-  -e EDISON_CARPETA_IMAGENES=/app/imagenes \
-  -v /ruta/host/imagenes:/app/imagenes \
-  -p 5000:5000 \
-  edison-server
-```
-
-El volumen `-v /ruta/host/imagenes:/app/imagenes` permite que las imágenes escritas dentro del contenedor sean accesibles desde la máquina host. Reemplazar `/ruta/host/imagenes` por la carpeta local deseada.
-
-En PowerShell se puede usar `${PWD}` para la ruta actual:
-
-```powershell
-docker run -e EDISON_PUERTO=5000 -e DB_HOST=<host> -e DB_NAME=edison -e DB_USER=<usuario> -e DB_PASSWORD=<contraseña> -e EDISON_CARPETA_IMAGENES=/app/imagenes -v "${PWD}/imagenes:/app/imagenes" -p 5000:5000 edison-server
+docker build -t edison-client -f Edison.Client/Dockerfile .
 ```
