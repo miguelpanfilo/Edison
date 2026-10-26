@@ -14,8 +14,7 @@ public class TcpServer
 {
     private int _clientCount;
 
-    public async Task StartAsync(int port, string imagesFolder, bool loadSampleData = false,
-                                 CancellationToken cancellationToken = default)
+    public async Task StartAsync(int port, string imagesFolder, bool loadSampleData = false, CancellationToken cancellationToken = default)
     {
         using var sessionsCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationToken sessionToken = sessionsCancellation.Token;
@@ -26,7 +25,7 @@ public class TcpServer
         VehicleRepository vehicleRepository = new VehicleRepository(db);
         if (loadSampleData)
         {
-            SampleDataSeeder.Load(userRepository, vehicleRepository);
+            await SampleDataSeeder.LoadAsync(userRepository, vehicleRepository);
             Console.WriteLine("Datos de prueba cargados: demo1, demo2, demo3 y tres modelos.");
         }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);

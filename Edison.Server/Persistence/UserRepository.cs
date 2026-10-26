@@ -13,26 +13,26 @@ public class UserRepository : IUserRepository
         _db = db;
     }
 
-    public void Add(UserDto user)
+    public async Task AddAsync(UserDto user)
     {
-        using MySqlConnection conn = _db.Open();
-        using MySqlCommand cmd = conn.CreateCommand();
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
             "INSERT INTO Usuarios (Username, Password) VALUES (@username, @password)";
         cmd.Parameters.AddWithValue("@username", user.Username);
         cmd.Parameters.AddWithValue("@password", user.Password);
-        cmd.ExecuteNonQuery();
+        await cmd.ExecuteNonQueryAsync();
     }
 
-    public UserDto? GetByUsername(string username)
+    public async Task<UserDto?> GetByUsernameAsync(string username)
     {
-        using MySqlConnection conn = _db.Open();
-        using MySqlCommand cmd = conn.CreateCommand();
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
             "SELECT Username, Password FROM Usuarios WHERE Username = @username";
         cmd.Parameters.AddWithValue("@username", username);
-        using MySqlDataReader reader = cmd.ExecuteReader();
-        if (!reader.Read())
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
             return null;
         return new UserDto
         {
@@ -41,13 +41,13 @@ public class UserRepository : IUserRepository
         };
     }
 
-    public bool Exists(string username)
+    public async Task<bool> ExistsAsync(string username)
     {
-        using MySqlConnection conn = _db.Open();
-        using MySqlCommand cmd = conn.CreateCommand();
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
             "SELECT EXISTS(SELECT 1 FROM Usuarios WHERE Username = @username)";
         cmd.Parameters.AddWithValue("@username", username);
-        return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
     }
 }

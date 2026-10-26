@@ -19,15 +19,15 @@ public class ReservationProcessor
         _vehicleRepository = vehicleRepository;
     }
 
-    public void Process()
+    public async Task ProcessAsync()
     {
-        Thread.Sleep(TimeSpan.FromSeconds(_delaySeconds));
+        await Task.Delay(TimeSpan.FromSeconds(_delaySeconds));
 
         ReservationDto? reservation = _reservationRepository.GetById(_reservationId);
         if (reservation == null || reservation.State != ReservationState.Pending)
             return;
 
-        bool vehicleExists = _vehicleRepository.GetByName(reservation.VehicleModelName) != null;
+        bool vehicleExists = await _vehicleRepository.GetByNameAsync(reservation.VehicleModelName) != null;
         ReservationState newState = vehicleExists ? ReservationState.Confirmed : ReservationState.Rejected;
 
         bool transitioned = false;
@@ -46,7 +46,7 @@ public class ReservationProcessor
             {
                 ReservationState.Confirmed => "Confirmada",
                 ReservationState.Rejected  => "Rechazada",
-                _                          => newState.ToString()
+                _ => newState.ToString()
             };
             Console.WriteLine($"Reserva {_reservationId} resuelta: {stateLabel}.");
         }

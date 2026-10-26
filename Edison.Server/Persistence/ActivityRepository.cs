@@ -13,10 +13,10 @@ public class ActivityRepository : IActivityRepository
         _db = db;
     }
 
-    public void Add(ActivityDto activity)
+    public async Task AddAsync(ActivityDto activity)
     {
-        using MySqlConnection conn = _db.Open();
-        using MySqlCommand cmd = conn.CreateCommand();
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
             "INSERT INTO Historial (Username, ActivityType, Timestamp, Detail) " +
             "VALUES (@username, @type, @timestamp, @detail)";
@@ -24,27 +24,27 @@ public class ActivityRepository : IActivityRepository
         cmd.Parameters.AddWithValue("@type", activity.ActivityType);
         cmd.Parameters.AddWithValue("@timestamp", activity.Timestamp);
         cmd.Parameters.AddWithValue("@detail", activity.Detail);
-        cmd.ExecuteNonQuery();
+        await cmd.ExecuteNonQueryAsync();
     }
 
-    public IReadOnlyList<ActivityDto> GetByUsername(string username)
+    public async Task<IReadOnlyList<ActivityDto>> GetByUsernameAsync(string username)
     {
-        using MySqlConnection conn = _db.Open();
-        using MySqlCommand cmd = conn.CreateCommand();
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
             "SELECT Username, ActivityType, Timestamp, Detail " +
             "FROM Historial WHERE Username = @username ORDER BY Timestamp DESC";
         cmd.Parameters.AddWithValue("@username", username);
-        using MySqlDataReader reader = cmd.ExecuteReader();
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         var result = new List<ActivityDto>();
-        while (reader.Read())
+        while (await reader.ReadAsync())
         {
             result.Add(new ActivityDto
             {
-                Username = reader.GetString("Username"),
-                ActivityType =  reader.GetString("ActivityType"),
-                Timestamp =  reader.GetDateTime("Timestamp"),
-                Detail =  reader.GetString("Detail")
+                Username     = reader.GetString("Username"),
+                ActivityType = reader.GetString("ActivityType"),
+                Timestamp    = reader.GetDateTime("Timestamp"),
+                Detail       = reader.GetString("Detail")
             });
         }
         return result.AsReadOnly();

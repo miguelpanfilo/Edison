@@ -20,60 +20,54 @@ public class ReservationService : IReservationService
         _confirmationSeconds = confirmationSeconds;
     }
 
-    public (StatusCode Status, Guid ReservationId) RequestReservation(string vehicleModelName, string requestingUsername)
+    public async Task<(StatusCode Status, Guid ReservationId)> RequestReservationAsync(string vehicleModelName, string requestingUsername)
     {
         if (string.IsNullOrWhiteSpace(vehicleModelName))
             return (StatusCode.InvalidData, Guid.Empty);
 
-        if (_vehicleRepository.GetByName(vehicleModelName) == null)
+        if (await _vehicleRepository.GetByNameAsync(vehicleModelName) == null)
             return (StatusCode.NotFound, Guid.Empty);
 
-        if (!_vehicleRepository.TryReserveUnit(vehicleModelName))
+        if (!await _vehicleRepository.TryReserveUnitAsync(vehicleModelName))
             return (StatusCode.NoStock, Guid.Empty);
 
         DateTime now = DateTime.Now;
         ReservationDto reservation = new ReservationDto
         {
-            Id                 = Guid.NewGuid(),
-            VehicleModelName   = vehicleModelName,
+            Id = Guid.NewGuid(),
+            VehicleModelName = vehicleModelName,
             RequestingUsername = requestingUsername,
-            CreationDate       = now,
-            State              = ReservationState.Pending,
-            LastUpdateDate     = now
+            CreationDate = now,
+            State = ReservationState.Pending,
+            LastUpdateDate = now
         };
 
         _reservationRepository.Add(reservation);
 
-        ReservationProcessor processor = new ReservationProcessor(
-            reservation.Id, _confirmationSeconds, _reservationRepository, _vehicleRepository);
-        Thread thread = new Thread(processor.Process) { IsBackground = true };
-        thread.Start();
+        ReservationProcessor processor = new ReservationProcessor(reservation.Id, _confirmationSeconds, _reservationRepository, _vehicleRepository);
+        _ = Task.Run(processor.ProcessAsync);
 
         return (StatusCode.Ok, reservation.Id);
     }
 
-    public StatusCode CancelReservation(Guid reservationId, string requestingUsername)
+    public async Task<StatusCode> CancelReservationAsync(Guid reservationId, string requestingUsername)
     {
         if (reservationId == Guid.Empty)
             return StatusCode.InvalidData;
 
         ReservationDto? reservation = _reservationRepository.GetById(reservationId);
-        if (reservation == null ||
-            !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
+        if (reservation == null || !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
             return StatusCode.NotFound;
 
         if (!_reservationRepository.TryCancel(reservationId, requestingUsername, out string? modelName))
             return StatusCode.OperationNotAllowed;
 
-        return _vehicleRepository.TryReleaseUnit(modelName!)
-            ? StatusCode.Ok
-            : StatusCode.InternalError;
+        return await _vehicleRepository.TryReleaseUnitAsync(modelName!) ? StatusCode.Ok : StatusCode.InternalError;
     }
 
-    public IReadOnlyList<ReservationDto> GetReservations(string requestingUsername)
+    public Task<IReadOnlyList<ReservationDto>> GetReservationsAsync(string requestingUsername)
     {
-        return _reservationRepository.GetByUsername(requestingUsername)
-            .OrderByDescending(r => r.CreationDate)
-            .ToList();
+        IReadOnlyList<ReservationDto> result = _reservationRepository.GetByUsername(requestingUsername).OrderByDescending(r => r.CreationDate).ToList().AsReadOnly();
+        return Task.FromResult(result);
     }
 }

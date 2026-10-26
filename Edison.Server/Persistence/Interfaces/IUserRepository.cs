@@ -4,7 +4,7 @@ namespace Edison.Server.Persistence.Interfaces;
 
 public interface IUserRepository
 {
-    void Add(UserDto user);
-    UserDto? GetByUsername(string username);
-    bool Exists(string username);
+    Task AddAsync(UserDto user);
+    Task<UserDto?> GetByUsernameAsync(string username);
+    Task<bool> ExistsAsync(string username);
 }
