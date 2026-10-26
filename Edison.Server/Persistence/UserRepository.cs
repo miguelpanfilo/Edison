@@ -32,7 +32,7 @@ public class UserRepository : IUserRepository
             "SELECT Username, Password FROM Usuarios WHERE Username = @username";
         cmd.Parameters.AddWithValue("@username", username);
         using MySqlDataReader reader = cmd.ExecuteReader();
-        if (reader.Read())
+        if (!reader.Read())
             return null;
         return new UserDto
         {
