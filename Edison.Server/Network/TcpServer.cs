@@ -19,7 +19,8 @@ public class TcpServer
     {
         using var sessionsCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationToken sessionToken = sessionsCancellation.Token;
-        UserRepository userRepository = new UserRepository();
+        var db = new DatabaseConnection(ServerConfig.DbConnectionString);
+        UserRepository userRepository = new UserRepository(db);
         IAuthService authService = new AuthService(userRepository);
 
         VehicleRepository vehicleRepository = new VehicleRepository();
@@ -33,8 +34,7 @@ public class TcpServer
 
         IReservationRepository reservationRepository = new ReservationRepository();
         IReservationService reservationService = new ReservationService(vehicleRepository, reservationRepository, ServerConfig.ReservationConfirmationSeconds);
-
-        var db = new DatabaseConnection(ServerConfig.DbConnectionString);
+        
         IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
 
