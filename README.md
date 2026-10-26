@@ -232,6 +232,9 @@ docker compose down -v
 
 El servidor guarda los archivos en carpetas montadas desde la raíz de la solución:
 
+```powershell
+docker run -e EDISON_PUERTO=5000 -e EDISON_DB_CONN=placeholder -e EDISON_CARPETA_IMAGENES=/app/imagenes -v "${PWD}/imagenes:/app/imagenes" -p 5000:5000 edison-server
+```
 | Carpeta en el host | Carpeta en el contenedor | Contenido |
 |---|---|---|
 | `./Imagenes` | `/app/imagenes` | Imágenes de los modelos |
