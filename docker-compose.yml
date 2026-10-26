@@ -26,6 +26,9 @@ services:
       - client.env.variables
       - path: client.env
         required: false
+    volumes:
+      - ./imgs:/app/imgs:ro
+      - ./Descargas:/app/descargas
     stdin_open: true
     tty: true
     depends_on:

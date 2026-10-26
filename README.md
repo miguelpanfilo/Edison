@@ -239,6 +239,15 @@ El servidor guarda los archivos en carpetas montadas desde la raíz de la soluci
 
 Docker crea las carpetas al levantar el servidor si no existen. Ambas están en `.gitignore`.
 
+El cliente también monta carpetas del host:
+
+| Carpeta en el host | Carpeta en el contenedor | Uso |
+|---|---|---|
+| `./imgs` | `/app/imgs` (solo lectura) | Imágenes para subir al dar de alta o modificar un modelo |
+| `./Descargas` | `/app/descargas` | Imágenes descargadas desde el cliente |
+
+Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, ingresá `/app/descargas`. Ambas carpetas están en `.gitignore`.
+
 ### Construir las imágenes por separado
 
 ```bash

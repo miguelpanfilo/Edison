@@ -41,6 +41,10 @@ artifacts/
 Imagenes/
 Comprobantes/
 
+# Carpetas del cliente dockerizado (imágenes para subir y descargas)
+imgs/
+Descargas/
+
 # MSBuild Binary and Structured Log
 *.binlog
 
