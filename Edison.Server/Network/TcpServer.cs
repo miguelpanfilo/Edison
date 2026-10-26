@@ -23,7 +23,7 @@ public class TcpServer
         UserRepository userRepository = new UserRepository(db);
         IAuthService authService = new AuthService(userRepository);
 
-        VehicleRepository vehicleRepository = new VehicleRepository();
+        VehicleRepository vehicleRepository = new VehicleRepository(db);
         if (loadSampleData)
         {
             SampleDataSeeder.Load(userRepository, vehicleRepository);
