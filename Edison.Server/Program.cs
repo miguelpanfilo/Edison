@@ -1,5 +1,25 @@
+using Edison.Common.Database;
 using Edison.Server.Configuration;
 using Edison.Server.Network;
+using MySqlConnector;
+
+if (!string.IsNullOrEmpty(ServerConfig.DbConnectionString))
+{
+    Console.WriteLine("Verificando conexión a base de datos...");
+    try
+    {
+        DatabaseConnection db = new DatabaseConnection(ServerConfig.DbConnectionString);
+        using MySqlConnection conn = db.Open();
+        using MySqlCommand cmd = new MySqlCommand("SELECT 1", conn);
+        cmd.ExecuteScalar();
+        Console.WriteLine("Conexión a base de datos OK.");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Error al conectar a base de datos: {ex.Message}");
+        return;
+    }
+}
 
 TcpServer server = new TcpServer();
 try

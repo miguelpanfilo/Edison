@@ -1,3 +1,5 @@
+using MySqlConnector;
+
 namespace Edison.Server.Configuration;
 
 public static class ServerConfig
@@ -13,8 +15,21 @@ public static class ServerConfig
         Port= ReadInt("EDISON_PUERTO", 5000);
         ImagesFolder = ReadString("EDISON_CARPETA_IMAGENES", "Imagenes");
         ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);
-        DbConnectionString = ReadString("EDISON_DB_CONN", string.Empty);
+        DbConnectionString = BuildDbConnectionString();
         LoadSampleData = ReadBool("EDISON_CARGAR_DATOS", false);
+    }
+
+    private static string BuildDbConnectionString()
+    {
+        MySqlConnectionStringBuilder builder = new MySqlConnectionStringBuilder
+        {
+            Server = ReadRequired("DB_HOST"),
+            Port = (uint)ReadInt("DB_PORT", 3306),
+            Database = ReadRequired("DB_NAME"),
+            UserID = ReadRequired("DB_USER"),
+            Password = ReadRequired("DB_PASSWORD")
+        };
+        return builder.ConnectionString;
     }
 
     private static string ReadRequired(string variable)

@@ -33,7 +33,9 @@ artifacts/
 
 # dotenv / entornos locales
 .env
+*.env
 *.env.local
+**/Properties/launchSettings.json
 
 # MSBuild Binary and Structured Log
 *.binlog
