@@ -46,12 +46,19 @@ public class VehicleService : IVehicleService
     public async Task<(StatusCode Status, string? PreviousImagePath)> SetImageAsync(string modelName, string imagePath)
     {
         string? previous = null;
+        StatusCode status = StatusCode.Ok;
         bool updated = await _vehicleRepository.TryUpdateAsync(modelName, v =>
         {
+            if (v.Stock - v.ReservedUnits <= 0)
+            {
+                status = StatusCode.OperationNotAllowed;
+                return;
+            }
+
             previous = v.ImagePath;
             v.ImagePath = imagePath;
         });
-        return (updated ? StatusCode.Ok : StatusCode.NotFound, previous);
+        return (updated ? status : StatusCode.NotFound, previous);
     }
 
     public async Task<StatusCode> UpdateAsync(string modelName, VehicleDto newData, string requestingUsername)
