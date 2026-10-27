@@ -14,29 +14,29 @@ public class TcpServer
 {
     private int _clientCount;
 
-    public async Task StartAsync(int port, string imagesFolder, bool loadSampleData = false,
-                                 CancellationToken cancellationToken = default)
+    public async Task StartAsync(int port, string imagesFolder, bool loadSampleData = false, CancellationToken cancellationToken = default)
     {
         using var sessionsCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationToken sessionToken = sessionsCancellation.Token;
-        UserRepository userRepository = new UserRepository();
+        var db = new DatabaseConnection(ServerConfig.DbConnectionString);
+        UserRepository userRepository = new UserRepository(db);
         IAuthService authService = new AuthService(userRepository);
 
-        VehicleRepository vehicleRepository = new VehicleRepository();
+        VehicleRepository vehicleRepository = new VehicleRepository(db);
         if (loadSampleData)
         {
-            SampleDataSeeder.Load(userRepository, vehicleRepository);
+            await SampleDataSeeder.LoadAsync(userRepository, vehicleRepository);
             Console.WriteLine("Datos de prueba cargados: demo1, demo2, demo3 y tres modelos.");
         }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
         IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
 
-        IReservationRepository reservationRepository = new ReservationRepository();
+        IReservationRepository reservationRepository = new ReservationRepository(db);
         var receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
         var reservationService = new ReservationService(vehicleRepository, reservationRepository,
             ServerConfig.ReservationConfirmationSeconds, receiptService);
 
-        IActivityRepository activityRepository = new ActivityRepository();
+        IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
 
         using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);

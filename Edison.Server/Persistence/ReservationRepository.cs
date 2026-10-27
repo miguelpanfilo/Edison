@@ -1,73 +1,115 @@
 using Edison.Common.Models;
 using Edison.Server.Persistence.Interfaces;
+using MySqlConnector;
 
 namespace Edison.Server.Persistence;
 
 public class ReservationRepository : IReservationRepository
 {
-    private readonly Dictionary<Guid, ReservationDto> _reservations = new();
-    private readonly object _lock = new();
+    private readonly DatabaseConnection _db;
 
-    public void Add(ReservationDto reservation)
+    public ReservationRepository(DatabaseConnection db)
     {
-        lock (_lock)
-            _reservations[reservation.Id] = Copy(reservation);
+        _db = db;
     }
 
-    public ReservationDto? GetById(Guid id)
+    public async Task AddAsync(ReservationDto reservation)
     {
-        lock (_lock)
-            return _reservations.TryGetValue(id, out var r) ? Copy(r) : null;
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "INSERT INTO Reservas (Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate) " +
+            "VALUES (@id, @vehicle, @username, @creation, @state, @lastUpdate)";
+        cmd.Parameters.AddWithValue("@id", reservation.Id.ToString());
+        cmd.Parameters.AddWithValue("@vehicle", reservation.VehicleModelName);
+        cmd.Parameters.AddWithValue("@username", reservation.RequestingUsername);
+        cmd.Parameters.AddWithValue("@creation", reservation.CreationDate);
+        cmd.Parameters.AddWithValue("@state", (int)reservation.State);
+        cmd.Parameters.AddWithValue("@lastUpdate", reservation.LastUpdateDate);
+        await cmd.ExecuteNonQueryAsync();
     }
 
-    public List<ReservationDto> GetByUsername(string username)
+    public async Task<ReservationDto?> GetByIdAsync(Guid id)
     {
-        lock (_lock)
-            return _reservations.Values
-                .Where(r => string.Equals(r.RequestingUsername, username, StringComparison.OrdinalIgnoreCase))
-                .Select(Copy)
-                .ToList();
+        await using MySqlConnection conn = await _db.OpenAsync();
+        return await ReadByIdAsync(conn, id);
     }
 
-    public bool TryUpdate(Guid id, Action<ReservationDto> update)
+    public async Task<List<ReservationDto>> GetByUsernameAsync(string username)
     {
-        lock (_lock)
-        {
-            if (!_reservations.TryGetValue(id, out var reservation))
-                return false;
-
-            update(reservation);
-            return true;
-        }
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate " +
+            "FROM Reservas WHERE RequestingUsername = @username";
+        cmd.Parameters.AddWithValue("@username", username);
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        var result = new List<ReservationDto>();
+        while (await reader.ReadAsync())
+            result.Add(MapRow(reader));
+        return result;
     }
 
-    public bool TryCancel(Guid id, string username, out string? vehicleModelName)
+    public async Task<bool> TryResolveAsync(Guid id, ReservationState state, DateTime resolvedAt)
     {
-        lock (_lock)
-        {
-            vehicleModelName = null;
-            if (!_reservations.TryGetValue(id, out ReservationDto? reservation) ||
-                !string.Equals(reservation.RequestingUsername, username, StringComparison.OrdinalIgnoreCase) ||
-                reservation.State is not (ReservationState.Pending or ReservationState.Confirmed))
-                return false;
+        if (state is not (ReservationState.Confirmed or ReservationState.Rejected))
+            throw new ArgumentOutOfRangeException(nameof(state));
 
-            reservation.State = ReservationState.Cancelled;
-            reservation.LastUpdateDate = DateTime.Now;
-            vehicleModelName = reservation.VehicleModelName;
-            return true;
-        }
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        // The pending-state check and transition must be atomic with cancellation.
+        cmd.CommandText =
+            "UPDATE Reservas SET State = @state, LastUpdateDate = @lastUpdate " +
+            "WHERE Id = @id AND State = @pending";
+        cmd.Parameters.AddWithValue("@id", id.ToString());
+        cmd.Parameters.AddWithValue("@state", (int)state);
+        cmd.Parameters.AddWithValue("@lastUpdate", resolvedAt);
+        cmd.Parameters.AddWithValue("@pending", (int)ReservationState.Pending);
+        return await cmd.ExecuteNonQueryAsync() == 1;
     }
 
-    private static ReservationDto Copy(ReservationDto original)
+    public async Task<(bool Cancelled, string? VehicleModelName)> TryCancelAsync(Guid id, string username)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        ReservationDto? reservation = await ReadByIdAsync(conn, id);
+        if (reservation is null ||
+            !string.Equals(reservation.RequestingUsername, username, StringComparison.OrdinalIgnoreCase) ||
+            reservation.State is not (ReservationState.Pending or ReservationState.Confirmed))
+            return (false, null);
+
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "UPDATE Reservas SET State = @cancelled, LastUpdateDate = @now " +
+            "WHERE Id = @id AND State IN (0, 1)";
+        cmd.Parameters.AddWithValue("@id", id.ToString());
+        cmd.Parameters.AddWithValue("@cancelled", (int)ReservationState.Cancelled);
+        cmd.Parameters.AddWithValue("@now", DateTime.Now);
+        int rows = await cmd.ExecuteNonQueryAsync();
+
+        return rows == 1 ? (true, reservation.VehicleModelName) : (false, null);
+    }
+
+    private static async Task<ReservationDto?> ReadByIdAsync(MySqlConnection conn, Guid id)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate " +
+            "FROM Reservas WHERE Id = @id";
+        cmd.Parameters.AddWithValue("@id", id.ToString());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? MapRow(reader) : null;
+    }
+
+    private static ReservationDto MapRow(MySqlDataReader reader)
     {
         return new ReservationDto
         {
-            Id                 = original.Id,
-            VehicleModelName   = original.VehicleModelName,
-            RequestingUsername = original.RequestingUsername,
-            CreationDate       = original.CreationDate,
-            State              = original.State,
-            LastUpdateDate     = original.LastUpdateDate
+            Id = reader.GetGuid("Id"),
+            VehicleModelName = reader.GetString("VehicleModelName"),
+            RequestingUsername = reader.GetString("RequestingUsername"),
+            CreationDate = reader.GetDateTime("CreationDate"),
+            State = (ReservationState)reader.GetInt32("State"),
+            LastUpdateDate = reader.GetDateTime("LastUpdateDate")
         };
     }
 }

@@ -1,28 +1,53 @@
 using Edison.Common.Models;
 using Edison.Server.Persistence.Interfaces;
+using MySqlConnector;
 
 namespace Edison.Server.Persistence;
 
 public class UserRepository : IUserRepository
 {
-    private readonly Dictionary<string, UserDto> _users = new();
-    private readonly object _lock = new();
+    private readonly DatabaseConnection _db;
 
-    public void Add(UserDto user)
+    public UserRepository(DatabaseConnection db)
     {
-        lock (_lock)
-            _users[user.Username] = user;
+        _db = db;
     }
 
-    public UserDto? GetByUsername(string username)
+    public async Task AddAsync(UserDto user)
     {
-        lock (_lock)
-            return _users.TryGetValue(username, out var user) ? user : null;
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "INSERT INTO Usuarios (Username, Password) VALUES (@username, @password)";
+        cmd.Parameters.AddWithValue("@username", user.Username);
+        cmd.Parameters.AddWithValue("@password", user.Password);
+        await cmd.ExecuteNonQueryAsync();
     }
 
-    public bool Exists(string username)
+    public async Task<UserDto?> GetByUsernameAsync(string username)
     {
-        lock (_lock)
-            return _users.ContainsKey(username);
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT Username, Password FROM Usuarios WHERE Username = @username";
+        cmd.Parameters.AddWithValue("@username", username);
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+        return new UserDto
+        {
+            Username = reader.GetString("Username"),
+            Password = reader.GetString("Password")
+        };
+    }
+
+    public async Task<bool> ExistsAsync(string username)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT EXISTS(SELECT 1 FROM Usuarios WHERE Username = @username)";
+        cmd.Parameters.AddWithValue("@username", username);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
     }
 }

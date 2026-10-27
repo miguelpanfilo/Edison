@@ -8,35 +8,37 @@ namespace Edison.Server.Services;
 public class AuthService : IAuthService
 {
     private readonly IUserRepository _userRepository;
-    private readonly object _lock = new();
+    private readonly SemaphoreSlim _registerLock = new(1, 1);
 
     public AuthService(IUserRepository userRepository)
     {
         _userRepository = userRepository;
     }
 
-    public StatusCode Register(string username, string password)
+    public async Task<StatusCode> RegisterAsync(string username, string password)
     {
-        lock (_lock)
+        await _registerLock.WaitAsync();
+        try
         {
-            if (_userRepository.Exists(username))
+            if (await _userRepository.ExistsAsync(username))
                 return StatusCode.UserAlreadyExists;
 
-            _userRepository.Add(new UserDto { Username = username, Password = password });
+            await _userRepository.AddAsync(new UserDto { Username = username, Password = password });
             return StatusCode.Ok;
+        }
+        finally
+        {
+            _registerLock.Release();
         }
     }
 
-    public StatusCode Login(string username, string password)
+    public async Task<StatusCode> LoginAsync(string username, string password)
     {
-        lock (_lock)
-        {
-            var user = _userRepository.GetByUsername(username);
-            if (user == null || user.Password != password)
-                return StatusCode.InvalidCredentials;
+        UserDto? user = await _userRepository.GetByUsernameAsync(username);
+        if (user == null || user.Password != password)
+            return StatusCode.InvalidCredentials;
 
-            return StatusCode.Ok;
-        }
+        return StatusCode.Ok;
     }
 
     public StatusCode Logout(string username)

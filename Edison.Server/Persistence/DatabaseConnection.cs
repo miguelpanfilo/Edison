@@ -17,4 +17,11 @@ public class DatabaseConnection
         connection.Open();
         return connection;
     }
+
+    public async Task<MySqlConnection> OpenAsync()
+    {
+        MySqlConnection connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync();
+        return connection;
+    }
 }

@@ -5,17 +5,11 @@ namespace Edison.Server.Services.Interfaces;
 
 public interface IVehicleService
 {
-    StatusCode Add(VehicleDto vehicle, string creatorUsername);
-
-    StatusCode CanUploadImage(string modelName, string username);
-
-    StatusCode SetImage(string modelName, string imagePath, out string? previousImagePath);
-
-    StatusCode Update(string modelName, VehicleDto newData, string requestingUsername);
-
-    StatusCode Delete(string modelName, string requestingUsername);
-
-    VehicleDto? GetDetail(string modelName);
-
-    IReadOnlyList<VehicleDto> Filter(VehicleFilter criteria);
+    Task<StatusCode> AddAsync(VehicleDto vehicle, string creatorUsername);
+    Task<StatusCode> CanUploadImageAsync(string modelName, string username);
+    Task<(StatusCode Status, string? PreviousImagePath)> SetImageAsync(string modelName, string imagePath);
+    Task<StatusCode> UpdateAsync(string modelName, VehicleDto newData, string requestingUsername);
+    Task<StatusCode> DeleteAsync(string modelName, string requestingUsername);
+    Task<VehicleDto?> GetDetailAsync(string modelName);
+    Task<IReadOnlyList<VehicleDto>> FilterAsync(VehicleFilter criteria);
 }
