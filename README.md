@@ -97,7 +97,13 @@ En Rider, la configuración de ejecución debe ser de tipo **.NET Launch Setting
 
 ### Tablas
 
-El script `schema.sql` crea las tablas. Docker Compose lo monta en `/docker-entrypoint-initdb.d/` del servicio `mysql`, y MySQL lo ejecuta automáticamente la primera vez que se crea la base (ver [Docker Compose](#docker-compose)). El script crea las tablas dentro de la base indicada en `MYSQL_DATABASE`.
+El script `schema.sql` crea las tablas y los triggers. Docker Compose lo monta en `/docker-entrypoint-initdb.d/` del servicio `mysql`, y MySQL lo ejecuta automáticamente la primera vez que se crea la base (ver [Docker Compose](#docker-compose)). El script crea las tablas dentro de la base indicada en `MYSQL_DATABASE`.
+
+Si ya tenés un volumen de MySQL anterior, recrealo para que los triggers se creen:
+```bash
+docker compose down -v
+docker compose up -d mysql server
+```
 
 Para verificar que las tablas existen:
 
