@@ -6,10 +6,10 @@ TcpClient client = new TcpClient();
 
 try
 {
-    client.Connect(ClientConfig.ServerIp, ClientConfig.ServerPort);
+    await client.ConnectAsync(ClientConfig.ServerIp, ClientConfig.ServerPort);
 
     MainMenu menu = new MainMenu(client);
-    menu.Show();
+    await menu.ShowAsync();
 
     client.Disconnect();
 }

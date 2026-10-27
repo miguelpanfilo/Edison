@@ -8,51 +8,48 @@ namespace Edison.Client.Network;
 public class TcpClient
 {
     private Socket? _socket;
-    private NetworkHelper? _network;
-    private FrameWriter? _writer;
-    private FrameReader? _reader;
+    private NetworkStream? _stream;
 
-    public void Connect(string ip, int port)
+    public async Task ConnectAsync(string ip, int port)
     {
         _socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        IPAddress address = Dns.GetHostAddresses(ip).First(a => a.AddressFamily == AddressFamily.InterNetwork);
+        IPAddress address = (await Dns.GetHostAddressesAsync(ip)).First(a => a.AddressFamily == AddressFamily.InterNetwork);
         IPEndPoint endpoint = new IPEndPoint(address, port);
-        _socket.Connect(endpoint);
+        await _socket.ConnectAsync(endpoint);
 
-        _network = new NetworkHelper(_socket);
-        _writer = new FrameWriter(_network);
-        _reader = new FrameReader(_network);
+        _stream = new NetworkStream(_socket, ownsSocket: false);
     }
 
-    public Message SendAndReceive(Message request)
+    public async Task<Message> SendAndReceiveAsync(Message request)
     {
-        Send(request);
-        return Receive();
+        await SendAsync(request);
+        return await ReceiveAsync();
     }
 
-    public void Send(Message request)
+    public Task SendAsync(Message request)
     {
-        _writer!.Write(request);
+        return FrameWriter.WriteAsync(_stream!, request);
     }
 
-    public Message Receive()
+    public Task<Message> ReceiveAsync()
     {
-        return _reader!.Read();
+        return FrameReader.ReadAsync(_stream!);
     }
 
-    public void SendStream(Stream source, long totalLength)
+    public Task SendStreamAsync(Stream source, long totalLength)
     {
-        FileTransfer.Send(_network!, source, totalLength);
+        return FileTransfer.SendAsync(_stream!, source, totalLength);
     }
 
-    public void ReceiveStream(Stream destination, long totalLength)
+    public Task ReceiveStreamAsync(Stream destination, long totalLength)
     {
-        FileTransfer.Receive(_network!, destination, totalLength);
+        return FileTransfer.ReceiveAsync(_stream!, destination, totalLength);
     }
 
     public void Disconnect()
     {
         _socket?.Shutdown(SocketShutdown.Both);
+        _stream?.Dispose();
         _socket?.Close();
     }
 }

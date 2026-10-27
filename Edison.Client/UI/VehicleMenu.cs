@@ -15,7 +15,7 @@ public class VehicleMenu
         _vehicleService = vehicleService;
     }
 
-    public void ShowAdd()
+    public async Task ShowAddAsync()
     {
         Console.WriteLine("\n*** Dar de alta un modelo ***");
 
@@ -67,7 +67,7 @@ public class VehicleMenu
             Stock = stock
         };
 
-        StatusCode status = _vehicleService.Add(vehicle);
+        StatusCode status = await _vehicleService.AddAsync(vehicle);
         if (status != StatusCode.Ok)
         {
             ShowAddError(name, status);
@@ -78,14 +78,14 @@ public class VehicleMenu
         if (validatedImagePath == null)
             return;
 
-        StatusCode imageStatus = _vehicleService.UploadImage(name, validatedImagePath);
+        StatusCode imageStatus = await _vehicleService.UploadImageAsync(name, validatedImagePath);
         if (imageStatus == StatusCode.Ok)
             Console.WriteLine("Imagen subida correctamente.");
         else
             Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
     }
 
-    public void ShowUpdate()
+    public async Task ShowUpdateAsync()
     {
         Console.WriteLine("\n*** Modificar un modelo ***");
 
@@ -124,7 +124,7 @@ public class VehicleMenu
             Stock = stock
         };
 
-        StatusCode status = _vehicleService.Update(name, data);
+        StatusCode status = await _vehicleService.UpdateAsync(name, data);
         if (status != StatusCode.Ok)
         {
             ShowUpdateError(name, status);
@@ -143,14 +143,14 @@ public class VehicleMenu
             return;
         }
 
-        StatusCode imageStatus = _vehicleService.UploadImage(name, imagePath);
+        StatusCode imageStatus = await _vehicleService.UploadImageAsync(name, imagePath);
         if (imageStatus == StatusCode.Ok)
             Console.WriteLine("Imagen actualizada correctamente.");
         else
             Console.WriteLine($"El modelo quedó modificado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
     }
 
-    public void ShowDelete()
+    public async Task ShowDeleteAsync()
     {
         Console.WriteLine("\n*** Dar de baja un modelo ***");
 
@@ -168,7 +168,7 @@ public class VehicleMenu
             return;
         }
 
-        StatusCode status = _vehicleService.Delete(name);
+        StatusCode status = await _vehicleService.DeleteAsync(name);
         switch (status)
         {
             case StatusCode.Ok:
@@ -192,7 +192,7 @@ public class VehicleMenu
         }
     }
 
-    public void ShowDetail()
+    public async Task ShowDetailAsync()
     {
         Console.WriteLine("\n*** Consultar detalle de un modelo ***");
 
@@ -203,7 +203,7 @@ public class VehicleMenu
             return;
         }
 
-        var (status, detail) = _vehicleService.GetDetail(name);
+        var (status, detail) = await _vehicleService.GetDetailAsync(name);
         if (status != StatusCode.Ok)
         {
             switch (status)
@@ -247,7 +247,7 @@ public class VehicleMenu
             return;
         }
 
-        var (dlStatus, savedPath) = _vehicleService.DownloadImage(name, folder);
+        var (dlStatus, savedPath) = await _vehicleService.DownloadImageAsync(name, folder);
         switch (dlStatus)
         {
             case StatusCode.Ok:
@@ -262,7 +262,7 @@ public class VehicleMenu
         }
     }
 
-    public void ShowSearch()
+    public async Task ShowSearchAsync()
     {
         Console.WriteLine("\n*** Buscar vehículos ***");
         Console.WriteLine("(Presione Enter para omitir un filtro)");
@@ -284,7 +284,7 @@ public class VehicleMenu
         string onlyAvail = ReadText("¿Solo con stock disponible? (S/N): ");
         filter.OnlyAvailable = string.Equals(onlyAvail, "S", StringComparison.OrdinalIgnoreCase);
 
-        StatusCode status = _vehicleService.Filter(filter, out var results);
+        var (status, results) = await _vehicleService.FilterAsync(filter);
         if (status != StatusCode.Ok)
         {
             Console.WriteLine($"Error al buscar vehículos (código {(int)status:D2}).");

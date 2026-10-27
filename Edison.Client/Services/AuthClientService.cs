@@ -12,9 +12,9 @@ public class AuthClientService
         _client = client;
     }
 
-    public StatusCode Register(string username, string password)
+    public async Task<StatusCode> RegisterAsync(string username, string password)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.RegisterUser,
@@ -24,9 +24,9 @@ public class AuthClientService
         return ReadStatus(response);
     }
 
-    public StatusCode Login(string username, string password)
+    public async Task<StatusCode> LoginAsync(string username, string password)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.Login,
@@ -36,9 +36,9 @@ public class AuthClientService
         return ReadStatus(response);
     }
 
-    public StatusCode Logout()
+    public async Task<StatusCode> LogoutAsync()
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.Logout,
