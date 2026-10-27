@@ -30,3 +30,34 @@ CREATE TABLE IF NOT EXISTS Historial (
     Timestamp DATETIME NOT NULL,
     Detail VARCHAR(500) NOT NULL
 );
+
+DELIMITER $$
+
+CREATE TRIGGER trg_reserva_insert
+BEFORE INSERT ON Reservas
+FOR EACH ROW
+BEGIN
+    UPDATE Vehiculos
+    SET ReservedUnits = ReservedUnits + 1
+    WHERE ModelName = NEW.VehicleModelName
+      AND Stock - ReservedUnits > 0;
+
+    IF ROW_COUNT() = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'NoStock', MYSQL_ERRNO = 45001;
+    END IF;
+END$$
+
+CREATE TRIGGER trg_reserva_update
+AFTER UPDATE ON Reservas
+FOR EACH ROW
+BEGIN
+    IF NEW.State IN (2, 3) AND OLD.State IN (0, 1) THEN
+        UPDATE Vehiculos
+        SET ReservedUnits = ReservedUnits - 1
+        WHERE ModelName = NEW.VehicleModelName
+          AND ReservedUnits > 0;
+    END IF;
+END$$
+
+DELIMITER ;
