@@ -40,25 +40,21 @@ public class VehicleService : IVehicleService
         if (vehicle.CreatorUsername != username)
             return StatusCode.OperationNotAllowed;
 
+        if (vehicle.Stock - vehicle.ReservedUnits <= 0)
+            return StatusCode.OperationNotAllowed;
+
         return StatusCode.Ok;
     }
 
     public async Task<(StatusCode Status, string? PreviousImagePath)> SetImageAsync(string modelName, string imagePath)
     {
         string? previous = null;
-        StatusCode status = StatusCode.Ok;
         bool updated = await _vehicleRepository.TryUpdateAsync(modelName, v =>
         {
-            if (v.Stock - v.ReservedUnits <= 0)
-            {
-                status = StatusCode.OperationNotAllowed;
-                return;
-            }
-
             previous = v.ImagePath;
             v.ImagePath = imagePath;
         });
-        return (updated ? status : StatusCode.NotFound, previous);
+        return (updated ? StatusCode.Ok : StatusCode.NotFound, previous);
     }
 
     public async Task<StatusCode> UpdateAsync(string modelName, VehicleDto newData, string requestingUsername)
