@@ -10,8 +10,6 @@ try
 
     MainMenu menu = new MainMenu(client);
     await menu.ShowAsync();
-
-    client.Disconnect();
 }
 catch (System.Net.Sockets.SocketException)
 {
@@ -24,4 +22,8 @@ catch (IOException)
     Console.WriteLine("\nSe perdió la conexión con el servidor.");
     Console.WriteLine("Presioná cualquier tecla para salir...");
     Console.ReadKey();
+}
+finally
+{
+    client.Disconnect();
 }
