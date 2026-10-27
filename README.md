@@ -52,6 +52,7 @@ La configuración se realiza mediante variables de entorno. Si alguna variable r
 |---|---|---|
 | `EDISON_PUERTO` | Puerto TCP en el que escucha el servidor | `5000` |
 | `EDISON_CARPETA_IMAGENES` | Carpeta donde se almacenan las imágenes de los modelos | `Imagenes` |
+| `EDISON_CARPETA_COMPROBANTES` | Carpeta donde se guardan los comprobantes de reservas confirmadas | `Comprobantes` |
 | `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS` | Segundos antes de confirmar o rechazar una reserva pendiente | `10` |
 | `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar | `false` |
 | `DB_HOST` | Host del servidor MySQL | **requerida** |
@@ -184,6 +185,12 @@ Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP co
 
 Escribir `salir` en la consola del servidor y presionar Enter. El servidor cerrará todas las conexiones activas antes de terminar.
 
+### Comprobantes de reservas
+
+Al confirmarse una reserva se escribe `comprobante-{idReserva}.txt`, con el identificador, usuario, modelo y fecha de confirmación, en `EDISON_CARPETA_COMPROBANTES`. Cancelar una reserva pendiente interrumpe su temporizador y no genera comprobante. Cancelar una reserva que ya fue confirmada conserva el comprobante de esa confirmación.
+
+Al cerrar el servidor se cancelan los temporizadores pendientes y se espera a que terminen las escrituras de comprobantes ya iniciadas. Si falla una escritura, se informa el error en la consola del servidor; la reserva conserva su estado confirmado.
+
 ---
 
 ## Docker
@@ -233,7 +240,7 @@ docker compose down -v
 El servidor guarda los archivos en carpetas montadas desde la raíz de la solución:
 
 ```powershell
-docker run -e EDISON_PUERTO=5000 -e EDISON_DB_CONN=placeholder -e EDISON_CARPETA_IMAGENES=/app/imagenes -v "${PWD}/imagenes:/app/imagenes" -p 5000:5000 edison-server
+docker run -e EDISON_PUERTO=5000 -e EDISON_DB_CONN=placeholder -e EDISON_CARPETA_IMAGENES=/app/imagenes -e EDISON_CARPETA_COMPROBANTES=/app/comprobantes -v "${PWD}/imagenes:/app/imagenes" -v "${PWD}/comprobantes:/app/comprobantes" -p 5000:5000 edison-server
 ```
 | Carpeta en el host | Carpeta en el contenedor | Contenido |
 |---|---|---|

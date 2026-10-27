@@ -6,6 +6,7 @@ public static class ServerConfig
 {
     public static readonly int Port;
     public static readonly string ImagesFolder;
+    public static readonly string ReceiptsFolder;
     public static readonly int ReservationConfirmationSeconds;
     public static readonly string DbConnectionString;
     public static readonly bool LoadSampleData;
@@ -14,6 +15,7 @@ public static class ServerConfig
     {
         Port= ReadInt("EDISON_PUERTO", 5000);
         ImagesFolder = ReadString("EDISON_CARPETA_IMAGENES", "Imagenes");
+        ReceiptsFolder = ReadString("EDISON_CARPETA_COMPROBANTES", "Comprobantes");
         ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);
         DbConnectionString = BuildDbConnectionString();
         LoadSampleData = ReadBool("EDISON_CARGAR_DATOS", false);
