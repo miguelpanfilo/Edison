@@ -31,7 +31,7 @@ public class TcpServer
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
         IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
 
-        IReservationRepository reservationRepository = new ReservationRepository();
+        IReservationRepository reservationRepository = new ReservationRepository(db);
         IReservationService reservationService = new ReservationService(vehicleRepository, reservationRepository, ServerConfig.ReservationConfirmationSeconds);
         
         IActivityRepository activityRepository = new ActivityRepository(db);

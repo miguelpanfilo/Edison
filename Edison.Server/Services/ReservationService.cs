@@ -42,7 +42,7 @@ public class ReservationService : IReservationService
             LastUpdateDate = now
         };
 
-        _reservationRepository.Add(reservation);
+        await _reservationRepository.AddAsync(reservation);
 
         ReservationProcessor processor = new ReservationProcessor(reservation.Id, _confirmationSeconds, _reservationRepository, _vehicleRepository);
         _ = Task.Run(processor.ProcessAsync);
@@ -55,19 +55,20 @@ public class ReservationService : IReservationService
         if (reservationId == Guid.Empty)
             return StatusCode.InvalidData;
 
-        ReservationDto? reservation = _reservationRepository.GetById(reservationId);
+        ReservationDto? reservation = await _reservationRepository.GetByIdAsync(reservationId);
         if (reservation == null || !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
             return StatusCode.NotFound;
 
-        if (!_reservationRepository.TryCancel(reservationId, requestingUsername, out string? modelName))
+        var (cancelled, modelName) = await _reservationRepository.TryCancelAsync(reservationId, requestingUsername);
+        if (!cancelled)
             return StatusCode.OperationNotAllowed;
 
         return await _vehicleRepository.TryReleaseUnitAsync(modelName!) ? StatusCode.Ok : StatusCode.InternalError;
     }
 
-    public Task<IReadOnlyList<ReservationDto>> GetReservationsAsync(string requestingUsername)
+    public async Task<IReadOnlyList<ReservationDto>> GetReservationsAsync(string requestingUsername)
     {
-        IReadOnlyList<ReservationDto> result = _reservationRepository.GetByUsername(requestingUsername).OrderByDescending(r => r.CreationDate).ToList().AsReadOnly();
-        return Task.FromResult(result);
+        List<ReservationDto> reservations = await _reservationRepository.GetByUsernameAsync(requestingUsername);
+        return reservations.OrderByDescending(r => r.CreationDate).ToList().AsReadOnly();
     }
 }

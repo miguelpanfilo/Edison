@@ -23,7 +23,7 @@ public class ReservationProcessor
     {
         await Task.Delay(TimeSpan.FromSeconds(_delaySeconds));
 
-        ReservationDto? reservation = _reservationRepository.GetById(_reservationId);
+        ReservationDto? reservation = await _reservationRepository.GetByIdAsync(_reservationId);
         if (reservation == null || reservation.State != ReservationState.Pending)
             return;
 
@@ -31,7 +31,7 @@ public class ReservationProcessor
         ReservationState newState = vehicleExists ? ReservationState.Confirmed : ReservationState.Rejected;
 
         bool transitioned = false;
-        _reservationRepository.TryUpdate(_reservationId, r =>
+        await _reservationRepository.TryUpdateAsync(_reservationId, r =>
         {
             if (r.State != ReservationState.Pending)
                 return;
