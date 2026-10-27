@@ -19,3 +19,9 @@ catch (System.Net.Sockets.SocketException)
     Console.WriteLine("Presioná cualquier tecla para salir...");
     Console.ReadKey();
 }
+catch (IOException)
+{
+    Console.WriteLine("\nSe perdió la conexión con el servidor.");
+    Console.WriteLine("Presioná cualquier tecla para salir...");
+    Console.ReadKey();
+}
