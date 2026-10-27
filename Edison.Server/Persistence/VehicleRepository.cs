@@ -7,6 +7,7 @@ namespace Edison.Server.Persistence;
 public class VehicleRepository : IVehicleRepository
 {
     private readonly DatabaseConnection _db;
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     public VehicleRepository(DatabaseConnection db)
     {
@@ -15,68 +16,92 @@ public class VehicleRepository : IVehicleRepository
 
     public async Task<bool> TryAddAsync(VehicleDto vehicle)
     {
-        await using MySqlConnection conn = await _db.OpenAsync();
-        await using MySqlCommand check = conn.CreateCommand();
-        check.CommandText = "SELECT EXISTS(SELECT 1 FROM Vehiculos WHERE ModelName = @modelName)";
-        check.Parameters.AddWithValue("@modelName", vehicle.ModelName);
-        if (Convert.ToInt32(await check.ExecuteScalarAsync()) == 1)
-            return false;
-
-        await using MySqlCommand cmd = conn.CreateCommand();
-        cmd.CommandText =
-            "INSERT INTO Vehiculos (ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername) " +
-            "VALUES (@modelName, @description, @price, @date, @stock, @reserved, @imagePath, @creator)";
-        cmd.Parameters.AddWithValue("@modelName", vehicle.ModelName);
-        cmd.Parameters.AddWithValue("@description", vehicle.Description);
-        cmd.Parameters.AddWithValue("@price", vehicle.Price);
-        cmd.Parameters.AddWithValue("@date", vehicle.PromisedDeliveryDate);
-        cmd.Parameters.AddWithValue("@stock", vehicle.Stock);
-        cmd.Parameters.AddWithValue("@reserved", vehicle.ReservedUnits);
-        cmd.Parameters.AddWithValue("@imagePath", (object?)vehicle.ImagePath ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@creator", vehicle.CreatorUsername);
-        await cmd.ExecuteNonQueryAsync();
-        return true;
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using MySqlConnection conn = await _db.OpenAsync();
+            await using MySqlCommand cmd = conn.CreateCommand();
+            cmd.CommandText =
+                "INSERT INTO Vehiculos (ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername) " +
+                "VALUES (@modelName, @description, @price, @date, @stock, @reserved, @imagePath, @creator)";
+            cmd.Parameters.AddWithValue("@modelName", vehicle.ModelName);
+            cmd.Parameters.AddWithValue("@description", vehicle.Description);
+            cmd.Parameters.AddWithValue("@price", vehicle.Price);
+            cmd.Parameters.AddWithValue("@date", vehicle.PromisedDeliveryDate);
+            cmd.Parameters.AddWithValue("@stock", vehicle.Stock);
+            cmd.Parameters.AddWithValue("@reserved", vehicle.ReservedUnits);
+            cmd.Parameters.AddWithValue("@imagePath", (object?)vehicle.ImagePath ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@creator", vehicle.CreatorUsername);
+            try
+            {
+                return await cmd.ExecuteNonQueryAsync() == 1;
+            }
+            catch (MySqlException ex) when (ex.Number == 1062)
+            {
+                return false;
+            }
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task<bool> TryUpdateAsync(string modelName, Action<VehicleDto> update)
     {
-        await using MySqlConnection conn = await _db.OpenAsync();
-        VehicleDto? vehicle = await ReadByNameAsync(conn, modelName);
-        if (vehicle is null)
-            return false;
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using MySqlConnection conn = await _db.OpenAsync();
+            VehicleDto? vehicle = await ReadByNameAsync(conn, modelName);
+            if (vehicle is null)
+                return false;
 
-        update(vehicle);
+            update(vehicle);
 
-        await using MySqlCommand cmd = conn.CreateCommand();
-        cmd.CommandText =
-            "UPDATE Vehiculos SET Description = @description, Price = @price, PromisedDeliveryDate = @date, " +
-            "Stock = @stock, ReservedUnits = @reserved, ImagePath = @imagePath, CreatorUsername = @creator " +
-            "WHERE ModelName = @modelName";
-        cmd.Parameters.AddWithValue("@modelName", modelName);
-        cmd.Parameters.AddWithValue("@description", vehicle.Description);
-        cmd.Parameters.AddWithValue("@price", vehicle.Price);
-        cmd.Parameters.AddWithValue("@date", vehicle.PromisedDeliveryDate);
-        cmd.Parameters.AddWithValue("@stock", vehicle.Stock);
-        cmd.Parameters.AddWithValue("@reserved", vehicle.ReservedUnits);
-        cmd.Parameters.AddWithValue("@imagePath", (object?)vehicle.ImagePath ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@creator", vehicle.CreatorUsername);
-        await cmd.ExecuteNonQueryAsync();
-        return true;
+            await using MySqlCommand cmd = conn.CreateCommand();
+            cmd.CommandText =
+                "UPDATE Vehiculos SET Description = @description, Price = @price, PromisedDeliveryDate = @date, " +
+                "Stock = @stock, ReservedUnits = @reserved, ImagePath = @imagePath, CreatorUsername = @creator " +
+                "WHERE ModelName = @modelName";
+            cmd.Parameters.AddWithValue("@modelName", modelName);
+            cmd.Parameters.AddWithValue("@description", vehicle.Description);
+            cmd.Parameters.AddWithValue("@price", vehicle.Price);
+            cmd.Parameters.AddWithValue("@date", vehicle.PromisedDeliveryDate);
+            cmd.Parameters.AddWithValue("@stock", vehicle.Stock);
+            cmd.Parameters.AddWithValue("@reserved", vehicle.ReservedUnits);
+            cmd.Parameters.AddWithValue("@imagePath", (object?)vehicle.ImagePath ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@creator", vehicle.CreatorUsername);
+            await cmd.ExecuteNonQueryAsync();
+            return true;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task<(bool Removed, VehicleDto? Vehicle)> TryRemoveAsync(string modelName, Func<VehicleDto, bool>
         predicate)
     {
-        await using MySqlConnection conn = await _db.OpenAsync();
-        VehicleDto? vehicle = await ReadByNameAsync(conn, modelName);
-        if (vehicle is null || !predicate(vehicle))
-            return (false, null);
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using MySqlConnection conn = await _db.OpenAsync();
+            VehicleDto? vehicle = await ReadByNameAsync(conn, modelName);
+            if (vehicle is null || !predicate(vehicle))
+                return (false, null);
 
-        await using MySqlCommand cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM Vehiculos WHERE ModelName = @modelName";
-        cmd.Parameters.AddWithValue("@modelName", modelName);
-        await cmd.ExecuteNonQueryAsync();
-        return (true, vehicle);
+            await using MySqlCommand cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM Vehiculos WHERE ModelName = @modelName";
+            cmd.Parameters.AddWithValue("@modelName", modelName);
+            await cmd.ExecuteNonQueryAsync();
+            return (true, vehicle);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task<VehicleDto?> GetByNameAsync(string modelName)
@@ -87,24 +112,40 @@ public class VehicleRepository : IVehicleRepository
 
     public async Task<bool> TryReserveUnitAsync(string modelName)
     {
-        await using MySqlConnection conn = await _db.OpenAsync();
-        await using MySqlCommand cmd = conn.CreateCommand();
-        cmd.CommandText =
-            "UPDATE Vehiculos SET ReservedUnits = ReservedUnits + 1 " +
-            "WHERE ModelName = @modelName AND Stock - ReservedUnits > 0";
-        cmd.Parameters.AddWithValue("@modelName", modelName);
-        return await cmd.ExecuteNonQueryAsync() == 1;
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using MySqlConnection conn = await _db.OpenAsync();
+            await using MySqlCommand cmd = conn.CreateCommand();
+            cmd.CommandText =
+                "UPDATE Vehiculos SET ReservedUnits = ReservedUnits + 1 " +
+                "WHERE ModelName = @modelName AND Stock - ReservedUnits > 0";
+            cmd.Parameters.AddWithValue("@modelName", modelName);
+            return await cmd.ExecuteNonQueryAsync() == 1;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task<bool> TryReleaseUnitAsync(string modelName)
     {
-        await using MySqlConnection conn = await _db.OpenAsync();
-        await using MySqlCommand cmd = conn.CreateCommand();
-        cmd.CommandText =
-            "UPDATE Vehiculos SET ReservedUnits = ReservedUnits - 1 " +
-            "WHERE ModelName = @modelName AND ReservedUnits > 0";
-        cmd.Parameters.AddWithValue("@modelName", modelName);
-        return await cmd.ExecuteNonQueryAsync() == 1;
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using MySqlConnection conn = await _db.OpenAsync();
+            await using MySqlCommand cmd = conn.CreateCommand();
+            cmd.CommandText =
+                "UPDATE Vehiculos SET ReservedUnits = ReservedUnits - 1 " +
+                "WHERE ModelName = @modelName AND ReservedUnits > 0";
+            cmd.Parameters.AddWithValue("@modelName", modelName);
+            return await cmd.ExecuteNonQueryAsync() == 1;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task<IReadOnlyList<VehicleDto>> GetAllAsync()
