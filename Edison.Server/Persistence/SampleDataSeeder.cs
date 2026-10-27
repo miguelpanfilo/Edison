@@ -5,12 +5,12 @@ namespace Edison.Server.Persistence;
 
 public static class SampleDataSeeder
 {
-    public static void Load(IUserRepository users, IVehicleRepository vehicles)
+    public static async Task LoadAsync(IUserRepository users, IVehicleRepository vehicles)
     {
         foreach (string username in new[] { "demo1", "demo2", "demo3" })
-            users.Add(new UserDto { Username = username, Password = "demo1234" });
+            await users.AddAsync(new UserDto { Username = username, Password = "demo1234" });
 
-        vehicles.TryAdd(new VehicleDto
+        await vehicles.TryAddAsync(new VehicleDto
         {
             ModelName = "BYD Dolphin",
             Description = "Hatchback eléctrico para pruebas de reservas",
@@ -20,7 +20,7 @@ public static class SampleDataSeeder
             CreatorUsername = "demo1"
         });
 
-        vehicles.TryAdd(new VehicleDto
+        await vehicles.TryAddAsync(new VehicleDto
         {
             ModelName = "Tesla Model 3",
             Description = "Sedán eléctrico para pruebas de catálogo",
@@ -30,7 +30,7 @@ public static class SampleDataSeeder
             CreatorUsername = "demo2"
         });
 
-        vehicles.TryAdd(new VehicleDto
+        await vehicles.TryAddAsync(new VehicleDto
         {
             ModelName = "Renault Kwid E-Tech",
             Description = "Compacto eléctrico para pruebas de stock",

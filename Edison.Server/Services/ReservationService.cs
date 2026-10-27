@@ -25,31 +25,31 @@ public class ReservationService : IReservationService
         _receiptService = receiptService;
     }
 
-    public (StatusCode Status, Guid ReservationId) RequestReservation(string vehicleModelName, string requestingUsername)
+    public async Task<(StatusCode Status, Guid ReservationId)> RequestReservationAsync(string vehicleModelName, string requestingUsername)
     {
         if (string.IsNullOrWhiteSpace(vehicleModelName))
             return (StatusCode.InvalidData, Guid.Empty);
 
-        if (_vehicleRepository.GetByName(vehicleModelName) == null)
+        if (await _vehicleRepository.GetByNameAsync(vehicleModelName) == null)
             return (StatusCode.NotFound, Guid.Empty);
 
-        if (!_vehicleRepository.TryReserveUnit(vehicleModelName))
+        if (!await _vehicleRepository.TryReserveUnitAsync(vehicleModelName))
             return (StatusCode.NoStock, Guid.Empty);
 
         DateTime now = DateTime.Now;
         ReservationDto reservation = new ReservationDto
         {
-            Id                 = Guid.NewGuid(),
-            VehicleModelName   = vehicleModelName,
+            Id = Guid.NewGuid(),
+            VehicleModelName = vehicleModelName,
             RequestingUsername = requestingUsername,
-            CreationDate       = now,
-            State              = ReservationState.Pending,
-            LastUpdateDate     = now
+            CreationDate = now,
+            State = ReservationState.Pending,
+            LastUpdateDate = now
         };
 
+        await _reservationRepository.AddAsync(reservation);
         lock (_processingLock)
         {
-            _reservationRepository.Add(reservation);
             var cancellation = new CancellationTokenSource();
             _pending.Add(reservation.Id, cancellation);
             _processingTasks.RemoveAll(task => task.IsCompleted);
@@ -59,36 +59,32 @@ public class ReservationService : IReservationService
         return (StatusCode.Ok, reservation.Id);
     }
 
-    public StatusCode CancelReservation(Guid reservationId, string requestingUsername)
+    public async Task<StatusCode> CancelReservationAsync(Guid reservationId, string requestingUsername)
     {
         if (reservationId == Guid.Empty)
             return StatusCode.InvalidData;
 
-        ReservationDto? reservation = _reservationRepository.GetById(reservationId);
-        if (reservation == null ||
-            !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
+        ReservationDto? reservation = await _reservationRepository.GetByIdAsync(reservationId);
+        if (reservation == null || !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
             return StatusCode.NotFound;
 
-        string? modelName;
+        var (cancelled, modelName) = await _reservationRepository.TryCancelAsync(reservationId, requestingUsername);
+        if (!cancelled)
+            return StatusCode.OperationNotAllowed;
+
         lock (_processingLock)
         {
-            if (!_reservationRepository.TryCancel(reservationId, requestingUsername, out modelName))
-                return StatusCode.OperationNotAllowed;
-
             if (_pending.TryGetValue(reservationId, out var cancellation))
                 cancellation.Cancel();
         }
 
-        return _vehicleRepository.TryReleaseUnit(modelName!)
-            ? StatusCode.Ok
-            : StatusCode.InternalError;
+        return await _vehicleRepository.TryReleaseUnitAsync(modelName!) ? StatusCode.Ok : StatusCode.InternalError;
     }
 
-    public IReadOnlyList<ReservationDto> GetReservations(string requestingUsername)
+    public async Task<IReadOnlyList<ReservationDto>> GetReservationsAsync(string requestingUsername)
     {
-        return _reservationRepository.GetByUsername(requestingUsername)
-            .OrderByDescending(r => r.CreationDate)
-            .ToList();
+        List<ReservationDto> reservations = await _reservationRepository.GetByUsernameAsync(requestingUsername);
+        return reservations.OrderByDescending(r => r.CreationDate).ToList().AsReadOnly();
     }
 
     private async Task ProcessReservationAsync(Guid reservationId, CancellationTokenSource cancellation)

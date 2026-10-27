@@ -4,7 +4,7 @@ namespace Edison.Server.Persistence.Interfaces;
 
 public interface IActivityRepository
 {
-    void Add(ActivityDto activity);
+    Task AddAsync(ActivityDto activity);
 
-    IReadOnlyList<ActivityDto> GetByUsername(string username);
+    Task<IReadOnlyList<ActivityDto>> GetByUsernameAsync(string username);
 }
