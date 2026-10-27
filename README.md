@@ -54,7 +54,7 @@ La configuración se realiza mediante variables de entorno. Si alguna variable r
 | `EDISON_CARPETA_IMAGENES` | Carpeta donde se almacenan las imágenes de los modelos | `Imagenes` |
 | `EDISON_CARPETA_COMPROBANTES` | Carpeta donde se guardan los comprobantes de reservas confirmadas | `Comprobantes` |
 | `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS` | Segundos antes de confirmar o rechazar una reserva pendiente | `10` |
-| `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar | `false` |
+| `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar solo si la base está vacía | `false` |
 | `DB_HOST` | Host del servidor MySQL | **requerida** |
 | `DB_PORT` | Puerto del servidor MySQL | `3306` |
 | `DB_NAME` | Nombre de la base de datos | **requerida** |
@@ -134,7 +134,10 @@ mysql -u <usuario> -p <nombre-base> < schema.sql
 
 ### Datos de prueba precargados
 
-Cuando `EDISON_CARGAR_DATOS=true`, el servidor inicia con:
+Si existe algún registro en `Usuarios`, `Vehiculos`, `Reservas` o `Historial`, se omite
+toda la carga. No se completan datos de prueba faltantes de una carga parcial.
+
+Cuando `EDISON_CARGAR_DATOS=true` y la base está vacía, el servidor inicia con:
 
 **Usuarios** (contraseña `demo1234` para todos):
 - `demo1`, `demo2`, `demo3`

@@ -25,8 +25,10 @@ public class TcpServer
         VehicleRepository vehicleRepository = new VehicleRepository(db);
         if (loadSampleData)
         {
-            await SampleDataSeeder.LoadAsync(userRepository, vehicleRepository);
-            Console.WriteLine("Datos de prueba cargados: demo1, demo2, demo3 y tres modelos.");
+            bool loaded = await SampleDataSeeder.LoadAsync(db, userRepository, vehicleRepository);
+            Console.WriteLine(loaded
+                ? "Datos de prueba cargados: demo1, demo2, demo3 y tres modelos."
+                : "Carga de datos de prueba omitida: la base ya contiene datos.");
         }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
         IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
