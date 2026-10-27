@@ -92,10 +92,10 @@ public class VehicleRepository : IVehicleRepository
                 return (false, null);
 
             await using MySqlCommand cmd = conn.CreateCommand();
-            cmd.CommandText = "DELETE FROM Vehiculos WHERE ModelName = @modelName";
+            cmd.CommandText = "DELETE FROM Vehiculos WHERE ModelName = @modelName AND ReservedUnits = 0";
             cmd.Parameters.AddWithValue("@modelName", modelName);
-            await cmd.ExecuteNonQueryAsync();
-            return (true, vehicle);
+            int rows = await cmd.ExecuteNonQueryAsync();
+            return (rows == 1, rows == 1 ? vehicle : null);
         }
         finally
         {
