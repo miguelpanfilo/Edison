@@ -12,9 +12,5 @@ public interface IVehicleRepository
 
     Task<VehicleDto?> GetByNameAsync(string modelName);
 
-    Task<bool> TryReserveUnitAsync(string modelName);
-
-    Task<bool> TryReleaseUnitAsync(string modelName);
-
     Task<IReadOnlyList<VehicleDto>> GetAllAsync();
 }
