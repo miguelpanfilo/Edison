@@ -83,7 +83,7 @@ public class VehicleMenu
         if (imageStatus == StatusCode.Ok)
             Console.WriteLine("Imagen subida correctamente.");
         else
-            Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
+            Console.WriteLine($"El modelo quedó creado, pero la imagen no se pudo subir ({DescribeImageError(imageStatus)}).");
     }
 
     public async Task ShowUpdateAsync()
@@ -148,7 +148,7 @@ public class VehicleMenu
         if (imageStatus == StatusCode.Ok)
             Console.WriteLine("Imagen actualizada correctamente.");
         else
-            Console.WriteLine($"El modelo quedó modificado, pero la imagen no se pudo subir (código {(int)imageStatus:D2}).");
+            Console.WriteLine($"El modelo quedó modificado, pero la imagen no se pudo subir ({DescribeImageError(imageStatus)}).");
     }
 
     public async Task ShowDeleteAsync()
@@ -324,6 +324,9 @@ public class VehicleMenu
             case StatusCode.OperationNotAllowed:
                 Console.WriteLine($"Error: solo el creador del modelo puede modificarlo (código {(int)status:D2}).");
                 break;
+            case StatusCode.NoStock:
+                Console.WriteLine($"Error: no se puede modificar '{name}' porque no tiene unidades disponibles (código {(int)status:D2}).");
+                break;
             case StatusCode.InvalidData:
                 Console.WriteLine("Error: el nuevo stock es menor que las reservas existentes.");
                 break;
@@ -353,6 +356,13 @@ public class VehicleMenu
                 Console.WriteLine($"Error inesperado (código {(int)status:D2}).");
                 break;
         }
+    }
+
+    private static string DescribeImageError(StatusCode status)
+    {
+        return status == StatusCode.NoStock
+            ? "el modelo no tiene unidades disponibles"
+            : $"código {(int)status:D2}";
     }
 
     private static string ReadText(string prompt)
