@@ -29,7 +29,7 @@ public class FrameReader
         {
             int received = await source.ReadAsync(buffer, offset, buffer.Length - offset, cancellationToken);
             if (received == 0)
-                throw new EndOfStreamException("La conexión terminó antes de completar la trama.");
+                throw new EndOfStreamException("El cliente cerró la conexión.");
 
             offset += received;
         }
