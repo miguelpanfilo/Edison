@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Edison.Server.Persistence;
 using Edison.Server.Configuration;
 using Edison.Server.Network;
@@ -33,8 +34,11 @@ try
     while (true)
     {
         string? input = Console.ReadLine();
-        if (string.Equals(input?.Trim(), "salir", StringComparison.OrdinalIgnoreCase))
+        string command = Regex.Replace(input ?? "", @"\x1B?\[[0-9;?]*[A-Za-z]", "").Trim();
+        if (string.Equals(command, "salir", StringComparison.OrdinalIgnoreCase))
             break;
+        if (command.Length > 0)
+            Console.WriteLine($"Comando no reconocido: '{command}'. Escriba 'salir' para cerrar el servidor.");
     }
 
     Console.WriteLine("Cerrando conexiones activas...");

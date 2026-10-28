@@ -1,4 +1,5 @@
 using System.Globalization;
+using Edison.Client.Configuration;
 using Edison.Client.Services;
 using Edison.Common.Models;
 using Edison.Common.Protocol;
@@ -237,9 +238,12 @@ public class VehicleMenu
         if (!string.Equals(download, "S", StringComparison.OrdinalIgnoreCase))
             return;
 
-        string folder = ReadText("Carpeta de destino (Enter para directorio actual): ");
+        string folder = ReadText($"Carpeta de destino (Enter para '{ClientConfig.DownloadsFolder}'): ");
         if (string.IsNullOrWhiteSpace(folder))
-            folder = Directory.GetCurrentDirectory();
+        {
+            folder = ClientConfig.DownloadsFolder;
+            Directory.CreateDirectory(folder);
+        }
 
         if (!Directory.Exists(folder))
         {
