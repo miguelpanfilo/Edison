@@ -65,6 +65,7 @@ public class MainMenu
                     case "9":  await _historyMenu.ShowHistoryAsync(); Pause(); break;
                     case "10": await _authMenu.ShowLogoutAsync(); Pause(); break;
                     case "0":  return;
+                    case null: return;
                     default:   Console.WriteLine("Opción inválida."); break;
                 }
             }
@@ -80,6 +81,7 @@ public class MainMenu
                     case "1":await _authMenu.ShowRegisterAsync(); Pause(); break;
                     case "2":await _authMenu.ShowLoginAsync(); Pause(); break;
                     case "0":return;
+                    case null:return;
                     default:Console.WriteLine("Opción inválida."); break;
                 }
             }
