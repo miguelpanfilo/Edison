@@ -40,6 +40,9 @@ public class VehicleService : IVehicleService
         if (vehicle.CreatorUsername != username)
             return StatusCode.OperationNotAllowed;
 
+        if (vehicle.Stock - vehicle.ReservedUnits <= 0)
+            return StatusCode.NoStock;
+
         return StatusCode.Ok;
     }
 
@@ -67,7 +70,7 @@ public class VehicleService : IVehicleService
 
             if (v.Stock - v.ReservedUnits <= 0)
             {
-                status = StatusCode.OperationNotAllowed;
+                status = StatusCode.NoStock;
                 return;
             }
 
