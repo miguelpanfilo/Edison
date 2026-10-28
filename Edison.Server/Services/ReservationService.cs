@@ -2,6 +2,7 @@ using Edison.Common.Models;
 using Edison.Common.Protocol;
 using Edison.Server.Persistence.Interfaces;
 using Edison.Server.Services.Interfaces;
+using MySqlConnector;
 
 namespace Edison.Server.Services;
 
@@ -33,9 +34,6 @@ public class ReservationService : IReservationService
         if (await _vehicleRepository.GetByNameAsync(vehicleModelName) == null)
             return (StatusCode.NotFound, Guid.Empty);
 
-        if (!await _vehicleRepository.TryReserveUnitAsync(vehicleModelName))
-            return (StatusCode.NoStock, Guid.Empty);
-
         DateTime now = DateTime.Now;
         ReservationDto reservation = new ReservationDto
         {
@@ -47,7 +45,14 @@ public class ReservationService : IReservationService
             LastUpdateDate = now
         };
 
-        await _reservationRepository.AddAsync(reservation);
+        try
+        {
+            await _reservationRepository.AddAsync(reservation);
+        }
+        catch (MySqlException ex) when (ex.Number == 45001)
+        {
+            return (StatusCode.NoStock, Guid.Empty);
+        }
         lock (_processingLock)
         {
             var cancellation = new CancellationTokenSource();
@@ -68,7 +73,7 @@ public class ReservationService : IReservationService
         if (reservation == null || !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
             return StatusCode.NotFound;
 
-        var (cancelled, modelName) = await _reservationRepository.TryCancelAsync(reservationId, requestingUsername);
+        var (cancelled, _) = await _reservationRepository.TryCancelAsync(reservationId, requestingUsername);
         if (!cancelled)
             return StatusCode.OperationNotAllowed;
 
@@ -78,7 +83,7 @@ public class ReservationService : IReservationService
                 cancellation.Cancel();
         }
 
-        return await _vehicleRepository.TryReleaseUnitAsync(modelName!) ? StatusCode.Ok : StatusCode.InternalError;
+        return StatusCode.Ok;
     }
 
     public async Task<IReadOnlyList<ReservationDto>> GetReservationsAsync(string requestingUsername)
