@@ -47,7 +47,7 @@ public class VehicleRepository : IVehicleRepository
         }
     }
 
-    public async Task<bool> TryUpdateAsync(string modelName, Action<VehicleDto> update)
+    public async Task<bool> TryUpdateAsync(string modelName, Action<VehicleDto> update, bool validateStock = false)
     {
         await _writeLock.WaitAsync();
         try
@@ -63,16 +63,17 @@ public class VehicleRepository : IVehicleRepository
             cmd.CommandText =
                 "UPDATE Vehiculos SET Description = @description, Price = @price, PromisedDeliveryDate = @date, " +
                 "Stock = @stock, ImagePath = @imagePath, CreatorUsername = @creator " +
-                "WHERE ModelName = @modelName";
+                "WHERE ModelName = @modelName " +
+                "AND (@validateStock = 0 OR (Stock - ReservedUnits > 0 AND @stock >= ReservedUnits))";
             cmd.Parameters.AddWithValue("@modelName", modelName);
+            cmd.Parameters.AddWithValue("@validateStock", validateStock);
             cmd.Parameters.AddWithValue("@description", vehicle.Description);
             cmd.Parameters.AddWithValue("@price", vehicle.Price);
             cmd.Parameters.AddWithValue("@date", vehicle.PromisedDeliveryDate);
             cmd.Parameters.AddWithValue("@stock", vehicle.Stock);
             cmd.Parameters.AddWithValue("@imagePath", (object?)vehicle.ImagePath ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@creator", vehicle.CreatorUsername);
-            await cmd.ExecuteNonQueryAsync();
-            return true;
+            return await cmd.ExecuteNonQueryAsync() == 1;
         }
         finally
         {

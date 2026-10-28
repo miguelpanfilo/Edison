@@ -6,7 +6,7 @@ public interface IVehicleRepository
 {
     Task<bool> TryAddAsync(VehicleDto vehicle);
 
-    Task<bool> TryUpdateAsync(string modelName, Action<VehicleDto> update);
+    Task<bool> TryUpdateAsync(string modelName, Action<VehicleDto> update, bool validateStock = false);
 
     Task<(bool Removed, VehicleDto? Vehicle)> TryRemoveAsync(string modelName, Func<VehicleDto, bool> predicate);
 

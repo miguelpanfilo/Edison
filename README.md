@@ -200,6 +200,10 @@ Al confirmarse una reserva se escribe `comprobante-{idReserva}.txt`, con el iden
 
 Al cerrar el servidor se cancelan los temporizadores pendientes y se espera a que terminen las escrituras de comprobantes ya iniciadas. Si falla una escritura, se informa el error en la consola del servidor; la reserva conserva su estado confirmado.
 
+**Limitación conocida:** al reiniciar el servidor, las reservas pendientes permanecen en
+MySQL, pero no se vuelve a programar su procesamiento. No se confirman ni rechazan
+automáticamente y mantienen la unidad ocupada hasta que el usuario las cancela.
+
 ---
 
 ## Docker
