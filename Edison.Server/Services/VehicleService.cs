@@ -57,7 +57,7 @@ public class VehicleService : IVehicleService
     public async Task<StatusCode> UpdateAsync(string modelName, VehicleDto newData, string requestingUsername)
     {
         StatusCode status = StatusCode.Ok;
-        bool found = await _vehicleRepository.TryUpdateAsync(modelName, v =>
+        bool updated = await _vehicleRepository.TryUpdateAsync(modelName, v =>
         {
             if (v.CreatorUsername != requestingUsername)
             {
@@ -81,9 +81,23 @@ public class VehicleService : IVehicleService
             v.Price = newData.Price;
             v.PromisedDeliveryDate = newData.PromisedDeliveryDate;
             v.Stock = newData.Stock;
-        });
+        }, validateStock: true);
 
-        return found ? status : StatusCode.NotFound;
+        if (status != StatusCode.Ok)
+            return status;
+        if (updated)
+            return StatusCode.Ok;
+
+        // A reservation can change stock after the callback validated it.
+        // The SQL condition rejects that write; this read only selects the response.
+        VehicleDto? current = await _vehicleRepository.GetByNameAsync(modelName);
+        if (current == null)
+            return StatusCode.NotFound;
+        if (current.Stock - current.ReservedUnits <= 0)
+            return StatusCode.OperationNotAllowed;
+        if (newData.Stock < current.ReservedUnits)
+            return StatusCode.InvalidData;
+        return StatusCode.OperationNotAllowed;
     }
 
     public Task<VehicleDto?> GetDetailAsync(string modelName)
