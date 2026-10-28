@@ -54,7 +54,7 @@ La configuración se realiza mediante variables de entorno. Si alguna variable r
 | `EDISON_CARPETA_IMAGENES` | Carpeta donde se almacenan las imágenes de los modelos | `Imagenes` |
 | `EDISON_CARPETA_COMPROBANTES` | Carpeta donde se guardan los comprobantes de reservas confirmadas | `Comprobantes` |
 | `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS` | Segundos antes de confirmar o rechazar una reserva pendiente | `10` |
-| `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar | `false` |
+| `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar solo si la base está vacía | `false` |
 | `DB_HOST` | Host del servidor MySQL | **requerida** |
 | `DB_PORT` | Puerto del servidor MySQL | `3306` |
 | `DB_NAME` | Nombre de la base de datos | **requerida** |
@@ -134,7 +134,10 @@ mysql -u <usuario> -p <nombre-base> < schema.sql
 
 ### Datos de prueba precargados
 
-Cuando `EDISON_CARGAR_DATOS=true`, el servidor inicia con:
+Si existe algún registro en `Usuarios`, `Vehiculos`, `Reservas` o `Historial`, se omite
+toda la carga. No se completan datos de prueba faltantes de una carga parcial.
+
+Cuando `EDISON_CARGAR_DATOS=true` y la base está vacía, el servidor inicia con:
 
 **Usuarios** (contraseña `demo1234` para todos):
 - `demo1`, `demo2`, `demo3`
@@ -237,17 +240,16 @@ docker compose down -v
 
 ### Acceso a imágenes y comprobantes desde el host
 
-El servidor guarda los archivos en carpetas montadas desde la raíz de la solución:
+El servidor guarda los archivos en carpetas del host montadas como volúmenes en `docker-compose.yml`. Las rutas dentro del contenedor se configuran con `EDISON_CARPETA_IMAGENES` y `EDISON_CARPETA_COMPROBANTES` en `server.env.variables`:
 
-```powershell
-docker run -e EDISON_PUERTO=5000 -e EDISON_DB_CONN=placeholder -e EDISON_CARPETA_IMAGENES=/app/imagenes -e EDISON_CARPETA_COMPROBANTES=/app/comprobantes -v "${PWD}/imagenes:/app/imagenes" -v "${PWD}/comprobantes:/app/comprobantes" -p 5000:5000 edison-server
-```
 | Carpeta en el host | Carpeta en el contenedor | Contenido |
 |---|---|---|
 | `./Imagenes` | `/app/imagenes` | Imágenes de los modelos |
 | `./Comprobantes` | `/app/comprobantes` | Comprobantes de reservas confirmadas |
 
 Docker crea las carpetas al levantar el servidor si no existen. Ambas están en `.gitignore`.
+
+El contenedor del servidor usa la zona horaria de Uruguay (`TZ=America/Montevideo`), para que las fechas de los comprobantes y del historial coincidan con la hora local.
 
 El cliente también monta carpetas del host:
 
@@ -263,4 +265,10 @@ Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app
 ```bash
 docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
+```
+
+Para ejecutar el servidor sin Docker Compose, MySQL tiene que estar levantado (`docker compose up -d mysql`) y el contenedor debe unirse a su red:
+
+```powershell
+docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 edison-server
 ```

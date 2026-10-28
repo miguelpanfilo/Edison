@@ -5,8 +5,17 @@ namespace Edison.Server.Persistence;
 
 public static class SampleDataSeeder
 {
-    public static async Task LoadAsync(IUserRepository users, IVehicleRepository vehicles)
+    public static async Task<bool> LoadAsync(DatabaseConnection db, IUserRepository users, IVehicleRepository vehicles)
     {
+        await using (var connection = await db.OpenAsync())
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT EXISTS(SELECT 1 FROM Usuarios) OR EXISTS(SELECT 1 FROM Vehiculos) " +
+                                  "OR EXISTS(SELECT 1 FROM Reservas) OR EXISTS(SELECT 1 FROM Historial)";
+            if (Convert.ToBoolean(await command.ExecuteScalarAsync()))
+                return false;
+        }
+
         foreach (string username in new[] { "demo1", "demo2", "demo3" })
             await users.AddAsync(new UserDto { Username = username, Password = "demo1234" });
 
@@ -39,5 +48,6 @@ public static class SampleDataSeeder
             Stock = 2,
             CreatorUsername = "demo3"
         });
+        return true;
     }
 }
