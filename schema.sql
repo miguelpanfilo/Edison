@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS Historial (
 
 DELIMITER $$
 
+DROP TRIGGER IF EXISTS trg_reserva_insert$$
+
 CREATE TRIGGER trg_reserva_insert
 BEFORE INSERT ON Reservas
 FOR EACH ROW
@@ -47,6 +49,8 @@ BEGIN
             SET MESSAGE_TEXT = 'NoStock', MYSQL_ERRNO = 45001;
     END IF;
 END$$
+
+DROP TRIGGER IF EXISTS trg_reserva_update$$
 
 CREATE TRIGGER trg_reserva_update
 AFTER UPDATE ON Reservas
