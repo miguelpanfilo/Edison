@@ -213,10 +213,11 @@ public class ClientHandler
             Stock = update.Stock
         };
 
-        StatusCode status = await _vehicleService.UpdateAsync(update.ModelName, newData, _authenticatedUsername!);
+        string modelName = await CanonicalModelNameAsync(update.ModelName);
+        StatusCode status = await _vehicleService.UpdateAsync(modelName, newData, _authenticatedUsername!);
         if (status == StatusCode.Ok)
-            await _historyService.RegisterAsync(_authenticatedUsername!, "UpdateVehicle", update.ModelName);
-        Console.WriteLine($"Modificación de '{update.ModelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+            await _historyService.RegisterAsync(_authenticatedUsername!, "UpdateVehicle", modelName);
+        Console.WriteLine($"Modificación de '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.UpdateVehicle, status);
     }
@@ -233,16 +234,17 @@ public class ClientHandler
             throw new InvalidDataException("Trama de subida de imagen malformada: no se puede saber cuántos bytes siguen, se cierra la conexión.");
         }
 
-        StatusCode status = IsAuthenticated() ? await _vehicleService.CanUploadImageAsync(upload.ModelName, _authenticatedUsername!) : StatusCode.NotAuthenticated;
+        string modelName = await CanonicalModelNameAsync(upload.ModelName);
+        StatusCode status = IsAuthenticated() ? await _vehicleService.CanUploadImageAsync(modelName, _authenticatedUsername!) : StatusCode.NotAuthenticated;
 
         if (status != StatusCode.Ok)
         {
             await FileTransfer.DiscardAsync(stream, upload.SizeInBytes, cancellationToken);
-            Console.WriteLine($"Imagen para '{upload.ModelName}' rechazada. Estado: {DescribeStatus(status)}");
+            Console.WriteLine($"Imagen para '{modelName}' rechazada. Estado: {DescribeStatus(status)}");
             return BuildResponse(CommandCode.UploadImage, status);
         }
 
-        string path = _imageStorage.PathFor(upload.ModelName, upload.Extension);
+        string path = _imageStorage.PathFor(modelName, upload.Extension);
         string tempPath = path + ".tmp";
         FileStream file;
         try
@@ -271,11 +273,11 @@ public class ClientHandler
         }
 
         File.Move(tempPath, path, overwrite: true);
-        var (imageStatus, previousImagePath) = await _vehicleService.SetImageAsync(upload.ModelName, path);
+        var (imageStatus, previousImagePath) = await _vehicleService.SetImageAsync(modelName, path);
         if (previousImagePath != null && previousImagePath != path)
             _imageStorage.Delete(previousImagePath);
 
-        Console.WriteLine($"Imagen de '{upload.ModelName}' guardada en '{path}' ({upload.SizeInBytes} bytes). Estado: {DescribeStatus(imageStatus)}");
+        Console.WriteLine($"Imagen de '{modelName}' guardada en '{path}' ({upload.SizeInBytes} bytes). Estado: {DescribeStatus(imageStatus)}");
 
         return BuildResponse(CommandCode.UploadImage, imageStatus);
     }
@@ -295,6 +297,7 @@ public class ClientHandler
             return BuildResponse(CommandCode.DeleteVehicle, StatusCode.InvalidData);
         }
 
+        modelName = await CanonicalModelNameAsync(modelName);
         StatusCode status = await _vehicleService.DeleteAsync(modelName, _authenticatedUsername!);
         if (status == StatusCode.Ok)
             await _historyService.RegisterAsync(_authenticatedUsername!, "DeleteVehicle", modelName);
@@ -372,6 +375,7 @@ public class ClientHandler
             return BuildResponse(CommandCode.RequestReservation, StatusCode.InvalidData);
         }
 
+        modelName = await CanonicalModelNameAsync(modelName);
         var (status, reservationId) = await _reservationService.RequestReservationAsync(modelName,
             _authenticatedUsername!);
         if (status == StatusCode.Ok)
@@ -436,6 +440,12 @@ public class ClientHandler
     }
 
     private bool IsAuthenticated() => _authenticatedUsername != null;
+
+    private async Task<string> CanonicalModelNameAsync(string modelName)
+    {
+        VehicleDto? vehicle = await _vehicleService.GetDetailAsync(modelName);
+        return vehicle?.ModelName ?? modelName;
+    }
 
     private static string DescribeStatus(StatusCode status)
     {
