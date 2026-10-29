@@ -177,7 +177,7 @@ Para ejecutar las aplicaciones con Docker, ver [Docker](#docker). Esta sección 
 El servidor necesita MySQL y termina con un error si no puede conectarse. Para levantar solo la base de datos con Docker, desde la raíz de la solución:
 
 ```bash
-docker compose up -d mysql
+docker compose up -d --wait mysql
 ```
 
 La base queda disponible en `127.0.0.1:3307`, con las credenciales de desarrollo de `server.env.variables`. La primera vez crea las tablas y los triggers con `schema.sql`.
