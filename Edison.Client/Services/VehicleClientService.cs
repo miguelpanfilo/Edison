@@ -1,5 +1,6 @@
 using Edison.Client.Network;
 using Edison.Common.Models;
+using Edison.Common.Network;
 using Edison.Common.Protocol;
 
 namespace Edison.Client.Services;
@@ -13,9 +14,9 @@ public class VehicleClientService
         _client = client;
     }
 
-    public StatusCode Add(VehicleDto vehicle)
+    public async Task<StatusCode> AddAsync(VehicleDto vehicle)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.AddVehicle,
@@ -25,28 +26,28 @@ public class VehicleClientService
         return ReadStatus(response);
     }
 
-    public StatusCode UploadImage(string modelName, string imagePath)
+    public async Task<StatusCode> UploadImageAsync(string modelName, string imagePath)
     {
         FileInfo file = new FileInfo(imagePath);
 
-        _client.Send(new Message
+        await _client.SendAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.UploadImage,
             Data = VehicleCodec.EncodeUploadImage(modelName, file.Extension, file.Length)
         });
 
-        using (FileStream source = file.OpenRead())
+        await using (FileStream source = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read, FileTransfer.BlockSize, FileOptions.Asynchronous))
         {
-            _client.SendStream(source, file.Length);
+            await _client.SendStreamAsync(source, file.Length);
         }
 
-        return ReadStatus(_client.Receive());
+        return ReadStatus(await _client.ReceiveAsync());
     }
 
-    public StatusCode Update(string modelName, VehicleDto data)
+    public async Task<StatusCode> UpdateAsync(string modelName, VehicleDto data)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.UpdateVehicle,
@@ -56,9 +57,9 @@ public class VehicleClientService
         return ReadStatus(response);
     }
 
-    public StatusCode Delete(string modelName)
+    public async Task<StatusCode> DeleteAsync(string modelName)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.DeleteVehicle,
@@ -68,9 +69,9 @@ public class VehicleClientService
         return ReadStatus(response);
     }
 
-    public (StatusCode Status, VehicleCodec.VehicleDetail? Detail) GetDetail(string modelName)
+    public async Task<(StatusCode Status, VehicleCodec.VehicleDetail? Detail)> GetDetailAsync(string modelName)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.GetVehicle,
@@ -85,16 +86,16 @@ public class VehicleClientService
         return (StatusCode.Ok, VehicleCodec.DecodeVehicleDetail(sr));
     }
 
-    public (StatusCode Status, string? SavedPath) DownloadImage(string modelName, string destinationFolder)
+    public async Task<(StatusCode Status, string? SavedPath)> DownloadImageAsync(string modelName, string destinationFolder)
     {
-        _client.Send(new Message
+        await _client.SendAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.DownloadImage,
             Data = VehicleCodec.EncodeGetVehicleRequest(modelName)
         });
 
-        Message response = _client.Receive();
+        Message response = await _client.ReceiveAsync();
         StringReader sr = new StringReader(response.Data);
         StatusCode status = (StatusCode)FieldDecoder.DecodeInt(sr);
         if (status != StatusCode.Ok)
@@ -103,15 +104,15 @@ public class VehicleClientService
         VehicleCodec.DownloadImageMeta meta = VehicleCodec.DecodeDownloadImageMeta(sr);
         string savePath = Path.Combine(destinationFolder, modelName + meta.Extension);
 
-        using FileStream dest = new FileStream(savePath, FileMode.Create, FileAccess.Write);
-        _client.ReceiveStream(dest, meta.SizeInBytes);
+        await using FileStream dest = new FileStream(savePath, FileMode.Create, FileAccess.Write, FileShare.None, FileTransfer.BlockSize, FileOptions.Asynchronous);
+        await _client.ReceiveStreamAsync(dest, meta.SizeInBytes);
 
         return (StatusCode.Ok, savePath);
     }
 
-    public StatusCode Filter(VehicleFilter criteria, out IReadOnlyList<VehicleCodec.VehicleDetail> results)
+    public async Task<(StatusCode Status, IReadOnlyList<VehicleCodec.VehicleDetail> Results)> FilterAsync(VehicleFilter criteria)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.ListVehicles,
@@ -121,13 +122,9 @@ public class VehicleClientService
         StringReader sr = new StringReader(response.Data);
         StatusCode status = (StatusCode)FieldDecoder.DecodeInt(sr);
         if (status != StatusCode.Ok)
-        {
-            results = Array.Empty<VehicleCodec.VehicleDetail>();
-            return status;
-        }
+            return (status, Array.Empty<VehicleCodec.VehicleDetail>());
 
-        results = VehicleCodec.DecodeVehicleList(sr);
-        return StatusCode.Ok;
+        return (StatusCode.Ok, VehicleCodec.DecodeVehicleList(sr));
     }
 
     private static StatusCode ReadStatus(Message response)

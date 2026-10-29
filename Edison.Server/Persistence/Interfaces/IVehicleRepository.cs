@@ -4,17 +4,13 @@ namespace Edison.Server.Persistence.Interfaces;
 
 public interface IVehicleRepository
 {
-    bool TryAdd(VehicleDto vehicle);
+    Task<bool> TryAddAsync(VehicleDto vehicle);
 
-    bool TryUpdate(string modelName, Action<VehicleDto> update);
+    Task<bool> TryUpdateAsync(string modelName, Action<VehicleDto> update, bool validateStock = false);
 
-    bool TryRemove(string modelName, Func<VehicleDto, bool> predicate, out VehicleDto? removedVehicle);
+    Task<(bool Removed, VehicleDto? Vehicle)> TryRemoveAsync(string modelName, Func<VehicleDto, bool> predicate);
 
-    VehicleDto? GetByName(string modelName);
+    Task<VehicleDto?> GetByNameAsync(string modelName);
 
-    bool TryReserveUnit(string modelName);
-
-    bool TryReleaseUnit(string modelName);
-
-    IReadOnlyList<VehicleDto> GetAll();
+    Task<IReadOnlyList<VehicleDto>> GetAllAsync();
 }

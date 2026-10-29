@@ -5,9 +5,9 @@ namespace Edison.Server.Services.Interfaces;
 
 public interface IReservationService
 {
-    (StatusCode Status, Guid ReservationId) RequestReservation(string vehicleModelName, string requestingUsername);
+    Task<(StatusCode Status, Guid ReservationId)> RequestReservationAsync(string vehicleModelName, string requestingUsername);
 
-    StatusCode CancelReservation(Guid reservationId, string requestingUsername);
+    Task<StatusCode> CancelReservationAsync(Guid reservationId, string requestingUsername);
 
-    IReadOnlyList<ReservationDto> GetReservations(string requestingUsername);
+    Task<IReadOnlyList<ReservationDto>> GetReservationsAsync(string requestingUsername);
 }

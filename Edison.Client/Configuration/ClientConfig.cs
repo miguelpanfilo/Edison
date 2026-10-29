@@ -1,27 +1,27 @@
-using System.Configuration;
-
 namespace Edison.Client.Configuration;
 
 public static class ClientConfig
 {
-    private const string DefaultServerIp = "127.0.0.1";
-    private const int DefaultServerPort = 5000;
+    public static readonly string ServerIp;
+    public static readonly int ServerPort;
+    public static readonly string DownloadsFolder;
 
-    public static string ServerIp
+    static ClientConfig()
     {
-        get
-        {
-            string? value = ConfigurationManager.AppSettings["ServidorIp"];
-            return string.IsNullOrWhiteSpace(value) ? DefaultServerIp : value;
-        }
+        ServerIp = ReadString("EDISON_SERVIDOR_IP", "127.0.0.1");
+        ServerPort = ReadInt("EDISON_SERVIDOR_PUERTO", 5000);
+        DownloadsFolder = ReadString("EDISON_CARPETA_DESCARGAS", Directory.GetCurrentDirectory());
     }
 
-    public static int ServerPort
+    private static int ReadInt(string variable, int defaultValue)
     {
-        get
-        {
-            string? value = ConfigurationManager.AppSettings["ServidorPuerto"];
-            return int.TryParse(value, out int port) ? port : DefaultServerPort;
-        }
+        string? value = Environment.GetEnvironmentVariable(variable);
+        return int.TryParse(value, out int result) ? result : defaultValue;
+    }
+
+    private static string ReadString(string variable, string defaultValue)
+    {
+        string? value = Environment.GetEnvironmentVariable(variable);
+        return string.IsNullOrWhiteSpace(value) ? defaultValue : value;
     }
 }

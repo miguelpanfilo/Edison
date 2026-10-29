@@ -17,7 +17,7 @@ public class VehicleService : IVehicleService
         _imageStorage = imageStorage;
     }
 
-    public StatusCode Add(VehicleDto vehicle, string creatorUsername)
+    public async Task<StatusCode> AddAsync(VehicleDto vehicle, string creatorUsername)
     {
         if (string.IsNullOrWhiteSpace(vehicle.ModelName) || vehicle.Price <= 0 || vehicle.Stock < 0)
             return StatusCode.InvalidData;
@@ -26,40 +26,41 @@ public class VehicleService : IVehicleService
         vehicle.ReservedUnits = 0;
         vehicle.ImagePath = null;
 
-        return _vehicleRepository.TryAdd(vehicle)
+        return await _vehicleRepository.TryAddAsync(vehicle)
             ? StatusCode.Ok
             : StatusCode.VehicleAlreadyExists;
     }
 
-    public StatusCode CanUploadImage(string modelName, string username)
+    public async Task<StatusCode> CanUploadImageAsync(string modelName, string username)
     {
-        VehicleDto? vehicle = _vehicleRepository.GetByName(modelName);
+        VehicleDto? vehicle = await _vehicleRepository.GetByNameAsync(modelName);
         if (vehicle == null)
             return StatusCode.NotFound;
 
         if (vehicle.CreatorUsername != username)
             return StatusCode.OperationNotAllowed;
 
+        if (vehicle.Stock - vehicle.ReservedUnits <= 0)
+            return StatusCode.NoStock;
+
         return StatusCode.Ok;
     }
 
-    public StatusCode SetImage(string modelName, string imagePath, out string? previousImagePath)
+    public async Task<(StatusCode Status, string? PreviousImagePath)> SetImageAsync(string modelName, string imagePath)
     {
         string? previous = null;
-        bool updated = _vehicleRepository.TryUpdate(modelName, v =>
+        bool updated = await _vehicleRepository.TryUpdateAsync(modelName, v =>
         {
             previous = v.ImagePath;
             v.ImagePath = imagePath;
         });
-
-        previousImagePath = previous;
-        return updated ? StatusCode.Ok : StatusCode.NotFound;
+        return (updated ? StatusCode.Ok : StatusCode.NotFound, previous);
     }
 
-    public StatusCode Update(string modelName, VehicleDto newData, string requestingUsername)
+    public async Task<StatusCode> UpdateAsync(string modelName, VehicleDto newData, string requestingUsername)
     {
         StatusCode status = StatusCode.Ok;
-        bool found = _vehicleRepository.TryUpdate(modelName, v =>
+        bool updated = await _vehicleRepository.TryUpdateAsync(modelName, v =>
         {
             if (v.CreatorUsername != requestingUsername)
             {
@@ -67,7 +68,13 @@ public class VehicleService : IVehicleService
                 return;
             }
 
-            if (newData.Stock < v.ReservedUnits)
+            if (v.Stock - v.ReservedUnits <= 0)
+            {
+                status = StatusCode.NoStock;
+                return;
+            }
+
+            if (newData.Stock <= v.ReservedUnits)
             {
                 status = StatusCode.InvalidData;
                 return;
@@ -77,19 +84,33 @@ public class VehicleService : IVehicleService
             v.Price = newData.Price;
             v.PromisedDeliveryDate = newData.PromisedDeliveryDate;
             v.Stock = newData.Stock;
-        });
+        }, validateStock: true);
 
-        return found ? status : StatusCode.NotFound;
+        if (status != StatusCode.Ok)
+            return status;
+        if (updated)
+            return StatusCode.Ok;
+
+        // A reservation can change stock after the callback validated it.
+        // The SQL condition rejects that write; this read only selects the response.
+        VehicleDto? current = await _vehicleRepository.GetByNameAsync(modelName);
+        if (current == null)
+            return StatusCode.NotFound;
+        if (current.Stock - current.ReservedUnits <= 0)
+            return StatusCode.NoStock;
+        if (newData.Stock <= current.ReservedUnits)
+            return StatusCode.InvalidData;
+        return StatusCode.OperationNotAllowed;
     }
 
-    public VehicleDto? GetDetail(string modelName)
+    public Task<VehicleDto?> GetDetailAsync(string modelName)
     {
-        return _vehicleRepository.GetByName(modelName);
+        return _vehicleRepository.GetByNameAsync(modelName);
     }
 
-    public IReadOnlyList<VehicleDto> Filter(VehicleFilter criteria)
+    public async Task<IReadOnlyList<VehicleDto>> FilterAsync(VehicleFilter criteria)
     {
-        IEnumerable<VehicleDto> query = _vehicleRepository.GetAll();
+        IEnumerable<VehicleDto> query = await _vehicleRepository.GetAllAsync();
 
         if (!string.IsNullOrWhiteSpace(criteria.ModelName))
             query = query.Where(v => v.ModelName.Contains(criteria.ModelName, StringComparison.OrdinalIgnoreCase));
@@ -106,27 +127,22 @@ public class VehicleService : IVehicleService
         return query.ToList().AsReadOnly();
     }
 
-    public StatusCode Delete(string modelName, string requestingUsername)
+    public async Task<StatusCode> DeleteAsync(string modelName, string requestingUsername)
     {
         if (string.IsNullOrWhiteSpace(modelName))
             return StatusCode.InvalidData;
 
-        VehicleDto? vehicle = _vehicleRepository.GetByName(modelName);
+        VehicleDto? vehicle = await _vehicleRepository.GetByNameAsync(modelName);
         if (vehicle == null)
             return StatusCode.NotFound;
 
         if (vehicle.CreatorUsername != requestingUsername || vehicle.ReservedUnits > 0)
             return StatusCode.OperationNotAllowed;
 
-        bool removed = _vehicleRepository.TryRemove(
-            modelName,
-            current => current.CreatorUsername == requestingUsername && current.ReservedUnits == 0,
-            out VehicleDto? removedVehicle);
+        var (removed, removedVehicle) = await _vehicleRepository.TryRemoveAsync(modelName, current => current.CreatorUsername == requestingUsername && current.ReservedUnits == 0);
 
         if (!removed)
-            return _vehicleRepository.GetByName(modelName) == null
-                ? StatusCode.NotFound
-                : StatusCode.OperationNotAllowed;
+            return await _vehicleRepository.GetByNameAsync(modelName) == null ? StatusCode.NotFound : StatusCode.OperationNotAllowed;
 
         if (removedVehicle?.ImagePath == null)
             return StatusCode.Ok;

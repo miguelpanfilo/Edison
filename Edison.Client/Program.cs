@@ -6,16 +6,24 @@ TcpClient client = new TcpClient();
 
 try
 {
-    client.Connect(ClientConfig.ServerIp, ClientConfig.ServerPort);
+    await client.ConnectAsync(ClientConfig.ServerIp, ClientConfig.ServerPort);
 
     MainMenu menu = new MainMenu(client);
-    menu.Show();
-
-    client.Disconnect();
+    await menu.ShowAsync();
 }
 catch (System.Net.Sockets.SocketException)
 {
     Console.WriteLine("\nNo se pudo conectar al servidor. Verificá que esté en ejecución.");
     Console.WriteLine("Presioná cualquier tecla para salir...");
     Console.ReadKey();
+}
+catch (IOException)
+{
+    Console.WriteLine("\nSe perdió la conexión con el servidor.");
+    Console.WriteLine("Presioná cualquier tecla para salir...");
+    Console.ReadKey();
+}
+finally
+{
+    client.Disconnect();
 }

@@ -9,44 +9,46 @@ public class ReservationProcessor
     private readonly int _delaySeconds;
     private readonly IReservationRepository _reservationRepository;
     private readonly IVehicleRepository _vehicleRepository;
+    private readonly ReceiptService _receiptService;
 
     public ReservationProcessor(Guid reservationId, int delaySeconds,
-        IReservationRepository reservationRepository, IVehicleRepository vehicleRepository)
+        IReservationRepository reservationRepository, IVehicleRepository vehicleRepository,
+        ReceiptService receiptService)
     {
         _reservationId = reservationId;
         _delaySeconds = delaySeconds;
         _reservationRepository = reservationRepository;
         _vehicleRepository = vehicleRepository;
+        _receiptService = receiptService;
     }
 
-    public void Process()
+    public async Task ProcessAsync(CancellationToken cancellationToken)
     {
-        Thread.Sleep(TimeSpan.FromSeconds(_delaySeconds));
+        await Task.Delay(TimeSpan.FromSeconds(_delaySeconds), cancellationToken);
 
-        ReservationDto? reservation = _reservationRepository.GetById(_reservationId);
+        ReservationDto? reservation = await _reservationRepository.GetByIdAsync(_reservationId);
         if (reservation == null || reservation.State != ReservationState.Pending)
             return;
 
-        bool vehicleExists = _vehicleRepository.GetByName(reservation.VehicleModelName) != null;
+        bool vehicleExists = await _vehicleRepository.GetByNameAsync(reservation.VehicleModelName) != null;
         ReservationState newState = vehicleExists ? ReservationState.Confirmed : ReservationState.Rejected;
 
-        bool transitioned = false;
-        _reservationRepository.TryUpdate(_reservationId, r =>
-        {
-            if (r.State != ReservationState.Pending)
-                return;
-            r.State = newState;
-            r.LastUpdateDate = DateTime.Now;
-            transitioned = true;
-        });
+        cancellationToken.ThrowIfCancellationRequested();
+        DateTime confirmationDate = DateTime.Now;
+        bool transitioned = await _reservationRepository.TryResolveAsync(_reservationId, newState, confirmationDate);
 
         if (transitioned)
         {
+            reservation.State = newState;
+            reservation.LastUpdateDate = confirmationDate;
+            if (newState == ReservationState.Confirmed)
+                await _receiptService.GenerateAsync(reservation);
+
             string stateLabel = newState switch
             {
                 ReservationState.Confirmed => "Confirmada",
                 ReservationState.Rejected  => "Rechazada",
-                _                          => newState.ToString()
+                _ => newState.ToString()
             };
             Console.WriteLine($"Reserva {_reservationId} resuelta: {stateLabel}.");
         }

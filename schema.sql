@@ -1,0 +1,67 @@
+CREATE TABLE IF NOT EXISTS Usuarios (
+    Username VARCHAR(100) PRIMARY KEY,
+    Password VARCHAR(255) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS Vehiculos (
+    ModelName VARCHAR(100) PRIMARY KEY,
+    Description TEXT NOT NULL,
+    Price INT NOT NULL,
+    PromisedDeliveryDate DATETIME NOT NULL,
+    Stock INT NOT NULL,
+    ReservedUnits INT NOT NULL DEFAULT 0,
+    ImagePath VARCHAR(500) NULL,
+    CreatorUsername VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS Reservas (
+    Id CHAR(36) PRIMARY KEY,
+    VehicleModelName VARCHAR(100) NOT NULL,
+    RequestingUsername VARCHAR(100) NOT NULL,
+    CreationDate DATETIME NOT NULL,
+    State INT NOT NULL,
+    LastUpdateDate DATETIME NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS Historial (
+    Id INT AUTO_INCREMENT PRIMARY KEY,
+    Username VARCHAR(100) NOT NULL,
+    ActivityType VARCHAR(100) NOT NULL,
+    Timestamp DATETIME NOT NULL,
+    Detail VARCHAR(500) NOT NULL
+);
+
+DELIMITER $$
+
+DROP TRIGGER IF EXISTS trg_reserva_insert$$
+
+CREATE TRIGGER trg_reserva_insert
+BEFORE INSERT ON Reservas
+FOR EACH ROW
+BEGIN
+    UPDATE Vehiculos
+    SET ReservedUnits = ReservedUnits + 1
+    WHERE ModelName = NEW.VehicleModelName
+      AND Stock - ReservedUnits > 0;
+
+    IF ROW_COUNT() = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'NoStock', MYSQL_ERRNO = 45001;
+    END IF;
+END$$
+
+DROP TRIGGER IF EXISTS trg_reserva_update$$
+
+CREATE TRIGGER trg_reserva_update
+AFTER UPDATE ON Reservas
+FOR EACH ROW
+BEGIN
+    IF NEW.State IN (2, 3) AND OLD.State IN (0, 1) THEN
+        UPDATE Vehiculos
+        SET ReservedUnits = ReservedUnits - 1
+        WHERE ModelName = NEW.VehicleModelName
+          AND ReservedUnits > 0;
+    END IF;
+END$$
+
+DELIMITER ;

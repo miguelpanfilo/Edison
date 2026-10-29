@@ -2,6 +2,7 @@ using Edison.Common.Models;
 using Edison.Common.Protocol;
 using Edison.Server.Persistence.Interfaces;
 using Edison.Server.Services.Interfaces;
+using MySqlConnector;
 
 namespace Edison.Server.Services;
 
@@ -11,69 +12,121 @@ public class ReservationService : IReservationService
     private readonly IReservationRepository _reservationRepository;
 
     private readonly int _confirmationSeconds;
+    private readonly ReceiptService _receiptService;
+    private readonly Dictionary<Guid, CancellationTokenSource> _pending = new();
+    private readonly List<Task> _processingTasks = new();
+    private readonly object _processingLock = new();
 
     public ReservationService(IVehicleRepository vehicleRepository,
-        IReservationRepository reservationRepository, int confirmationSeconds)
+        IReservationRepository reservationRepository, int confirmationSeconds, ReceiptService receiptService)
     {
         _vehicleRepository = vehicleRepository;
         _reservationRepository = reservationRepository;
         _confirmationSeconds = confirmationSeconds;
+        _receiptService = receiptService;
     }
 
-    public (StatusCode Status, Guid ReservationId) RequestReservation(string vehicleModelName, string requestingUsername)
+    public async Task<(StatusCode Status, Guid ReservationId)> RequestReservationAsync(string vehicleModelName, string requestingUsername)
     {
         if (string.IsNullOrWhiteSpace(vehicleModelName))
             return (StatusCode.InvalidData, Guid.Empty);
 
-        if (_vehicleRepository.GetByName(vehicleModelName) == null)
+        if (await _vehicleRepository.GetByNameAsync(vehicleModelName) == null)
             return (StatusCode.NotFound, Guid.Empty);
-
-        if (!_vehicleRepository.TryReserveUnit(vehicleModelName))
-            return (StatusCode.NoStock, Guid.Empty);
 
         DateTime now = DateTime.Now;
         ReservationDto reservation = new ReservationDto
         {
-            Id                 = Guid.NewGuid(),
-            VehicleModelName   = vehicleModelName,
+            Id = Guid.NewGuid(),
+            VehicleModelName = vehicleModelName,
             RequestingUsername = requestingUsername,
-            CreationDate       = now,
-            State              = ReservationState.Pending,
-            LastUpdateDate     = now
+            CreationDate = now,
+            State = ReservationState.Pending,
+            LastUpdateDate = now
         };
 
-        _reservationRepository.Add(reservation);
-
-        ReservationProcessor processor = new ReservationProcessor(
-            reservation.Id, _confirmationSeconds, _reservationRepository, _vehicleRepository);
-        Thread thread = new Thread(processor.Process) { IsBackground = true };
-        thread.Start();
+        try
+        {
+            await _reservationRepository.AddAsync(reservation);
+        }
+        catch (MySqlException ex) when (ex.Number == 45001)
+        {
+            return (StatusCode.NoStock, Guid.Empty);
+        }
+        lock (_processingLock)
+        {
+            var cancellation = new CancellationTokenSource();
+            _pending.Add(reservation.Id, cancellation);
+            _processingTasks.RemoveAll(task => task.IsCompleted);
+            _processingTasks.Add(ProcessReservationAsync(reservation.Id, cancellation));
+        }
 
         return (StatusCode.Ok, reservation.Id);
     }
 
-    public StatusCode CancelReservation(Guid reservationId, string requestingUsername)
+    public async Task<StatusCode> CancelReservationAsync(Guid reservationId, string requestingUsername)
     {
         if (reservationId == Guid.Empty)
             return StatusCode.InvalidData;
 
-        ReservationDto? reservation = _reservationRepository.GetById(reservationId);
-        if (reservation == null ||
-            !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
+        ReservationDto? reservation = await _reservationRepository.GetByIdAsync(reservationId);
+        if (reservation == null || !string.Equals(reservation.RequestingUsername, requestingUsername, StringComparison.OrdinalIgnoreCase))
             return StatusCode.NotFound;
 
-        if (!_reservationRepository.TryCancel(reservationId, requestingUsername, out string? modelName))
+        var (cancelled, _) = await _reservationRepository.TryCancelAsync(reservationId, requestingUsername);
+        if (!cancelled)
             return StatusCode.OperationNotAllowed;
 
-        return _vehicleRepository.TryReleaseUnit(modelName!)
-            ? StatusCode.Ok
-            : StatusCode.InternalError;
+        lock (_processingLock)
+        {
+            if (_pending.TryGetValue(reservationId, out var cancellation))
+                cancellation.Cancel();
+        }
+
+        return StatusCode.Ok;
     }
 
-    public IReadOnlyList<ReservationDto> GetReservations(string requestingUsername)
+    public async Task<IReadOnlyList<ReservationDto>> GetReservationsAsync(string requestingUsername)
     {
-        return _reservationRepository.GetByUsername(requestingUsername)
-            .OrderByDescending(r => r.CreationDate)
-            .ToList();
+        List<ReservationDto> reservations = await _reservationRepository.GetByUsernameAsync(requestingUsername);
+        return reservations.OrderByDescending(r => r.CreationDate).ToList().AsReadOnly();
+    }
+
+    private async Task ProcessReservationAsync(Guid reservationId, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            var processor = new ReservationProcessor(reservationId, _confirmationSeconds,
+                _reservationRepository, _vehicleRepository, _receiptService);
+            await processor.ProcessAsync(cancellation.Token);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Error al procesar la reserva {reservationId}: {ex.Message}");
+        }
+        finally
+        {
+            lock (_processingLock)
+            {
+                _pending.Remove(reservationId);
+                cancellation.Dispose();
+            }
+        }
+    }
+
+    public async Task StopAsync()
+    {
+        Task[] tasks;
+        lock (_processingLock)
+        {
+            foreach (var cancellation in _pending.Values.ToArray())
+                cancellation.Cancel();
+            tasks = _processingTasks.ToArray();
+        }
+
+        await Task.WhenAll(tasks);
     }
 }

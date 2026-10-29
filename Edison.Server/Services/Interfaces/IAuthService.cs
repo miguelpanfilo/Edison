@@ -4,7 +4,7 @@ namespace Edison.Server.Services.Interfaces;
 
 public interface IAuthService
 {
-    StatusCode Register(string username, string password);
-    StatusCode Login(string username, string password);
+    Task<StatusCode> RegisterAsync(string username, string password);
+    Task<StatusCode> LoginAsync(string username, string password);
     StatusCode Logout(string username);
 }

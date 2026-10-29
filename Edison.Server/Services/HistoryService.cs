@@ -13,9 +13,9 @@ public class HistoryService : IHistoryService
         _activityRepository = activityRepository;
     }
 
-    public void Register(string username, string activityType, string detail)
+    public Task RegisterAsync(string username, string activityType, string detail)
     {
-        _activityRepository.Add(new ActivityDto
+        return _activityRepository.AddAsync(new ActivityDto
         {
             Username     = username,
             ActivityType = activityType,
@@ -24,8 +24,8 @@ public class HistoryService : IHistoryService
         });
     }
 
-    public IReadOnlyList<ActivityDto> GetByUsername(string username)
+    public Task<IReadOnlyList<ActivityDto>> GetByUsernameAsync(string username)
     {
-        return _activityRepository.GetByUsername(username);
+        return _activityRepository.GetByUsernameAsync(username);
     }
 }

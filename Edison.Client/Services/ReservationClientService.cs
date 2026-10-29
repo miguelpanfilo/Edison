@@ -14,9 +14,9 @@ public class ReservationClientService
         _client = client;
     }
 
-    public ReservationResult RequestReservation(string vehicleModelName)
+    public async Task<ReservationResult> RequestReservationAsync(string vehicleModelName)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.RequestReservation,
@@ -36,9 +36,9 @@ public class ReservationClientService
         };
     }
 
-    public StatusCode CancelReservation(Guid reservationId)
+    public async Task<StatusCode> CancelReservationAsync(Guid reservationId)
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.CancelReservation,
@@ -48,9 +48,9 @@ public class ReservationClientService
         return (StatusCode)FieldDecoder.DecodeInt(new StringReader(response.Data));
     }
 
-    public (StatusCode Status, List<ReservationDto>? Reservations) GetReservations()
+    public async Task<(StatusCode Status, List<ReservationDto>? Reservations)> GetReservationsAsync()
     {
-        Message response = _client.SendAndReceive(new Message
+        Message response = await _client.SendAndReceiveAsync(new Message
         {
             Header = "REQ",
             Cmd = CommandCode.GetReservations,

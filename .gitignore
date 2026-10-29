@@ -33,7 +33,17 @@ artifacts/
 
 # dotenv / entornos locales
 .env
+*.env
 *.env.local
+**/Properties/launchSettings.json
+
+# Archivos generados por el servidor (montados como volumen en Docker)
+Imagenes/
+Comprobantes/
+
+# Carpetas del cliente dockerizado (imágenes para subir y descargas)
+imgs/
+Descargas/
 
 # MSBuild Binary and Structured Log
 *.binlog

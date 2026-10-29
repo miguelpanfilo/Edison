@@ -9,7 +9,10 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Edison.Common\Edison.Common.csproj" />
-        <PackageReference Include="System.Configuration.ConfigurationManager" Version="6.0.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="MySqlConnector" Version="2.3.7" />
     </ItemGroup>
 
 </Project>

@@ -16,13 +16,9 @@ public class ClientHandler
     private readonly IReservationService _reservationService;
     private readonly IHistoryService _historyService;
     private readonly IImageStorage _imageStorage;
-    private readonly Action _onDisconnect;
-    private NetworkHelper? _network;
     private string? _authenticatedUsername;
 
-    public ClientHandler(Socket socket, int clientId, IAuthService authService,
-                         IVehicleService vehicleService, IReservationService reservationService,
-                         IHistoryService historyService, IImageStorage imageStorage, Action onDisconnect)
+    public ClientHandler(Socket socket, int clientId, IAuthService authService, IVehicleService vehicleService, IReservationService reservationService, IHistoryService historyService, IImageStorage imageStorage)
     {
         _socket = socket;
         _clientId = clientId;
@@ -31,27 +27,23 @@ public class ClientHandler
         _reservationService = reservationService;
         _historyService = historyService;
         _imageStorage = imageStorage;
-        _onDisconnect = onDisconnect;
     }
 
-    public void Handle()
+    public async Task HandleAsync(CancellationToken cancellationToken = default)
     {
+        using var socket = _socket;
         Console.WriteLine($"Cliente #{_clientId} conectado.");
-        _network = new NetworkHelper(_socket);
-        FrameReader reader = new FrameReader(_network);
-        FrameWriter writer = new FrameWriter(_network);
-        bool connected = true;
-
-        while (connected)
+        try
         {
-            try
+            using var stream = new NetworkStream(socket, ownsSocket: false);
+            while (true)
             {
-                Message request = reader.Read();
+                Message request = await FrameReader.ReadAsync(stream, cancellationToken);
                 Console.WriteLine($"Cliente #{_clientId} {DescribeCommand(request.Cmd)}.");
 
                 if (request.Cmd == CommandCode.DownloadImage)
                 {
-                    HandleDownloadImage(request, writer);
+                    await HandleDownloadImageAsync(request, stream, cancellationToken);
                     continue;
                 }
 
@@ -60,25 +52,25 @@ public class ClientHandler
                 {
                     response = request.Cmd switch
                     {
-                        CommandCode.RegisterUser => HandleRegister(request),
-                        CommandCode.Login => HandleLogin(request),
-                        CommandCode.Logout => HandleLogout(request),
-                        CommandCode.AddVehicle => HandleAddVehicle(request),
-                        CommandCode.UpdateVehicle => HandleUpdateVehicle(request),
-                        CommandCode.ListVehicles => HandleListVehicles(request),
-                        CommandCode.DeleteVehicle => HandleDeleteVehicle(request),
-                        CommandCode.UploadImage => HandleUploadImage(request),
-                        CommandCode.RequestReservation => HandleRequestReservation(request),
-                        CommandCode.CancelReservation => HandleCancelReservation(request),
-                        CommandCode.GetReservations => HandleGetReservations(request),
-                        CommandCode.GetVehicle => HandleGetVehicle(request),
-                        CommandCode.GetHistory => HandleGetHistory(request),
+                        CommandCode.RegisterUser => await HandleRegisterAsync(request),
+                        CommandCode.Login => await HandleLoginAsync(request),
+                        CommandCode.Logout => await HandleLogoutAsync(request),
+                        CommandCode.AddVehicle => await HandleAddVehicleAsync(request),
+                        CommandCode.UpdateVehicle => await HandleUpdateVehicleAsync(request),
+                        CommandCode.ListVehicles => await HandleListVehiclesAsync(request),
+                        CommandCode.DeleteVehicle => await HandleDeleteVehicleAsync(request),
+                        CommandCode.UploadImage => await HandleUploadImageAsync(request, stream, cancellationToken),
+                        CommandCode.RequestReservation => await HandleRequestReservationAsync(request),
+                        CommandCode.CancelReservation => await HandleCancelReservationAsync(request),
+                        CommandCode.GetReservations => await HandleGetReservationsAsync(request),
+                        CommandCode.GetVehicle => await HandleGetVehicleAsync(request),
+                        CommandCode.GetHistory => await HandleGetHistoryAsync(request),
                         _ => BuildResponse(request.Cmd, StatusCode.InvalidData)
                     };
                 }
                 catch (Exception ex) when (request.Cmd != CommandCode.UploadImage &&
                                            ex is not SocketException && ex is not IOException &&
-                                           ex is not OutOfMemoryException)
+                                           ex is not OutOfMemoryException && ex is not OperationCanceledException)
                 {
                     StatusCode status = ex is FormatException or OverflowException or ArgumentException
                         ? StatusCode.InvalidData
@@ -86,75 +78,70 @@ public class ClientHandler
                     Console.WriteLine($"Cliente #{_clientId} solicitud {request.Cmd} falló: {ex.GetType().Name} — {ex.Message}");
                     response = BuildResponse(request.Cmd, status);
                 }
-                writer.Write(response);
-            }
-            catch (SocketException)
-            {
-                connected = false;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Cliente #{_clientId} error inesperado: {ex.GetType().Name} — {ex.Message}");
-                connected = false;
+                await FrameWriter.WriteAsync(stream, response, cancellationToken);
             }
         }
-
-        Console.WriteLine($"Cliente #{_clientId} desconectado.");
-        _onDisconnect();
-        try { _network.Disconnect(); }
-        catch (Exception) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is SocketException or IOException)
+        {
+            Console.WriteLine($"Cliente #{_clientId} conexión terminada: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Cliente #{_clientId} error inesperado: {ex.GetType().Name} — {ex.Message}");
+        }
+        finally
+        {
+            Console.WriteLine($"Cliente #{_clientId} desconectado.");
+        }
     }
 
-    public void RequestDisconnect()
-    {
-        try { _socket.Close(); }
-        catch (ObjectDisposedException) { }
-    }
-
-    private Message HandleLogin(Message request)
+    private async Task<Message> HandleLoginAsync(Message request)
     {
         StringReader sr = new StringReader(request.Data);
         string username = FieldDecoder.DecodeText(sr);
         string password = FieldDecoder.DecodeText(sr);
 
-        StatusCode status = _authService.Login(username, password);
+        StatusCode status = await _authService.LoginAsync(username, password);
         if (status == StatusCode.Ok)
         {
             _authenticatedUsername = username;
-            _historyService.Register(username, "Login", string.Empty);
+            await _historyService.RegisterAsync(username, "Login", string.Empty);
         }
 
         Console.WriteLine($"Login de '{username}'. Estado: {DescribeStatus(status)}");
         return BuildResponse(CommandCode.Login, status);
     }
 
-    private Message HandleLogout(Message request)
+    private async Task<Message> HandleLogoutAsync(Message request)
     {
         string username = _authenticatedUsername ?? "desconocido";
         StatusCode status = _authService.Logout(username);
         if (status == StatusCode.Ok)
-            _historyService.Register(username, "Logout", string.Empty);
+            await _historyService.RegisterAsync(username, "Logout", string.Empty);
         _authenticatedUsername = null;
 
         Console.WriteLine($"Logout de '{username}'. Estado: {DescribeStatus(status)}");
         return BuildResponse(CommandCode.Logout, status);
     }
 
-    private Message HandleRegister(Message request)
+    private async Task<Message> HandleRegisterAsync(Message request)
     {
         StringReader sr = new StringReader(request.Data);
         string username = FieldDecoder.DecodeText(sr);
         string password = FieldDecoder.DecodeText(sr);
 
-        StatusCode status = _authService.Register(username, password);
+        StatusCode status = await _authService.RegisterAsync(username, password);
         if (status == StatusCode.Ok)
-            _historyService.Register(username, "Register", string.Empty);
+            await _historyService.RegisterAsync(username, "Register", string.Empty);
         Console.WriteLine($"Registro de '{username}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.RegisterUser, status);
     }
 
-    private Message HandleAddVehicle(Message request)
+    private async Task<Message> HandleAddVehicleAsync(Message request)
     {
         if (!IsAuthenticated())
             return BuildResponse(CommandCode.AddVehicle, StatusCode.NotAuthenticated);
@@ -169,15 +156,15 @@ public class ClientHandler
             return BuildResponse(CommandCode.AddVehicle, StatusCode.InvalidData);
         }
 
-        StatusCode status = _vehicleService.Add(vehicle, _authenticatedUsername!);
+        StatusCode status = await _vehicleService.AddAsync(vehicle, _authenticatedUsername!);
         if (status == StatusCode.Ok)
-            _historyService.Register(_authenticatedUsername!, "AddVehicle", vehicle.ModelName);
+            await _historyService.RegisterAsync(_authenticatedUsername!, "AddVehicle", vehicle.ModelName);
         Console.WriteLine($"Alta de modelo '{vehicle.ModelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.AddVehicle, status);
     }
 
-    private Message HandleListVehicles(Message request)
+    private async Task<Message> HandleListVehiclesAsync(Message request)
     {
         if (!IsAuthenticated())
             return BuildResponse(CommandCode.ListVehicles, StatusCode.NotAuthenticated);
@@ -192,7 +179,7 @@ public class ClientHandler
             return BuildResponse(CommandCode.ListVehicles, StatusCode.InvalidData);
         }
 
-        IReadOnlyList<VehicleDto> vehicles = _vehicleService.Filter(filter);
+        IReadOnlyList<VehicleDto> vehicles = await _vehicleService.FilterAsync(filter);
         Console.WriteLine($"Cliente #{_clientId} listó vehículos ({vehicles.Count} resultado/s).");
 
         return new Message
@@ -203,7 +190,7 @@ public class ClientHandler
         };
     }
 
-    private Message HandleUpdateVehicle(Message request)
+    private async Task<Message> HandleUpdateVehicleAsync(Message request)
     {
         if (!IsAuthenticated())
             return BuildResponse(CommandCode.UpdateVehicle, StatusCode.NotAuthenticated);
@@ -226,18 +213,17 @@ public class ClientHandler
             Stock = update.Stock
         };
 
-        StatusCode status = _vehicleService.Update(update.ModelName, newData, _authenticatedUsername!);
+        string modelName = await CanonicalModelNameAsync(update.ModelName);
+        StatusCode status = await _vehicleService.UpdateAsync(modelName, newData, _authenticatedUsername!);
         if (status == StatusCode.Ok)
-            _historyService.Register(_authenticatedUsername!, "UpdateVehicle", update.ModelName);
-        Console.WriteLine($"Modificación de '{update.ModelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+            await _historyService.RegisterAsync(_authenticatedUsername!, "UpdateVehicle", modelName);
+        Console.WriteLine($"Modificación de '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.UpdateVehicle, status);
     }
 
-    private Message HandleUploadImage(Message request)
+    private async Task<Message> HandleUploadImageAsync(Message request, Stream stream, CancellationToken cancellationToken)
     {
-        // El cliente ya mandó los bytes de la imagen detrás de la trama: aunque se rechace,
-        // hay que consumirlos para que el stream quede alineado con la próxima trama.
         VehicleCodec.ImageUpload upload;
         try
         {
@@ -248,39 +234,38 @@ public class ClientHandler
             throw new InvalidDataException("Trama de subida de imagen malformada: no se puede saber cuántos bytes siguen, se cierra la conexión.");
         }
 
-        StatusCode status = IsAuthenticated()
-            ? _vehicleService.CanUploadImage(upload.ModelName, _authenticatedUsername!)
-            : StatusCode.NotAuthenticated;
+        string modelName = await CanonicalModelNameAsync(upload.ModelName);
+        StatusCode status = IsAuthenticated() ? await _vehicleService.CanUploadImageAsync(modelName, _authenticatedUsername!) : StatusCode.NotAuthenticated;
 
         if (status != StatusCode.Ok)
         {
-            FileTransfer.Discard(_network!, upload.SizeInBytes);
-            Console.WriteLine($"Imagen para '{upload.ModelName}' rechazada. Estado: {DescribeStatus(status)}");
+            await FileTransfer.DiscardAsync(stream, upload.SizeInBytes, cancellationToken);
+            Console.WriteLine($"Imagen para '{modelName}' rechazada. Estado: {DescribeStatus(status)}");
             return BuildResponse(CommandCode.UploadImage, status);
         }
 
-        string path = _imageStorage.PathFor(upload.ModelName, upload.Extension);
+        string path = _imageStorage.PathFor(modelName, upload.Extension);
         string tempPath = path + ".tmp";
         FileStream file;
         try
         {
-            file = new FileStream(tempPath, FileMode.Create, FileAccess.Write);
+            file = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, FileTransfer.BlockSize, FileOptions.Asynchronous);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Console.WriteLine($"No se pudo crear '{tempPath}': {ex.Message}");
-            FileTransfer.Discard(_network!, upload.SizeInBytes);
+            await FileTransfer.DiscardAsync(stream, upload.SizeInBytes, cancellationToken);
             return BuildResponse(CommandCode.UploadImage, StatusCode.InternalError);
         }
 
         try
         {
-            using (file)
+            await using (file)
             {
-                FileTransfer.Receive(_network!, file, upload.SizeInBytes);
+                await FileTransfer.ReceiveAsync(stream, file, upload.SizeInBytes, cancellationToken);
             }
         }
-        catch (SocketException)
+        catch
         {
             Console.WriteLine($"Imagen '{tempPath}' incompleta, se elimina.");
             _imageStorage.Delete(tempPath);
@@ -288,16 +273,16 @@ public class ClientHandler
         }
 
         File.Move(tempPath, path, overwrite: true);
-        status = _vehicleService.SetImage(upload.ModelName, path, out string? previousImagePath);
+        var (imageStatus, previousImagePath) = await _vehicleService.SetImageAsync(modelName, path);
         if (previousImagePath != null && previousImagePath != path)
             _imageStorage.Delete(previousImagePath);
 
-        Console.WriteLine($"Imagen de '{upload.ModelName}' guardada en '{path}' ({upload.SizeInBytes} bytes). Estado: {DescribeStatus(status)}");
+        Console.WriteLine($"Imagen de '{modelName}' guardada en '{path}' ({upload.SizeInBytes} bytes). Estado: {DescribeStatus(imageStatus)}");
 
-        return BuildResponse(CommandCode.UploadImage, status);
+        return BuildResponse(CommandCode.UploadImage, imageStatus);
     }
 
-    private Message HandleDeleteVehicle(Message request)
+    private async Task<Message> HandleDeleteVehicleAsync(Message request)
     {
         if (!IsAuthenticated())
             return BuildResponse(CommandCode.DeleteVehicle, StatusCode.NotAuthenticated);
@@ -312,15 +297,16 @@ public class ClientHandler
             return BuildResponse(CommandCode.DeleteVehicle, StatusCode.InvalidData);
         }
 
-        StatusCode status = _vehicleService.Delete(modelName, _authenticatedUsername!);
+        modelName = await CanonicalModelNameAsync(modelName);
+        StatusCode status = await _vehicleService.DeleteAsync(modelName, _authenticatedUsername!);
         if (status == StatusCode.Ok)
-            _historyService.Register(_authenticatedUsername!, "DeleteVehicle", modelName);
+            await _historyService.RegisterAsync(_authenticatedUsername!, "DeleteVehicle", modelName);
         Console.WriteLine($"Baja de modelo '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
 
         return BuildResponse(CommandCode.DeleteVehicle, status);
     }
 
-    private Message HandleGetVehicle(Message request)
+    private async Task<Message> HandleGetVehicleAsync(Message request)
     {
         string modelName;
         try
@@ -332,18 +318,17 @@ public class ClientHandler
             return BuildResponse(CommandCode.GetVehicle, StatusCode.InvalidData);
         }
 
-        VehicleDto? vehicle = _vehicleService.GetDetail(modelName);
+        VehicleDto? vehicle = await _vehicleService.GetDetailAsync(modelName);
         if (vehicle == null)
             return BuildResponse(CommandCode.GetVehicle, StatusCode.NotFound);
 
         string detail = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + VehicleCodec.EncodeVehicleDetail(vehicle);
-
         Console.WriteLine($"Consulta de detalle de '{modelName}' por cliente #{_clientId}.");
 
         return new Message { Header = "RES", Cmd = CommandCode.GetVehicle, Data = detail };
     }
 
-    private void HandleDownloadImage(Message request, FrameWriter writer)
+    private async Task HandleDownloadImageAsync(Message request, Stream stream, CancellationToken cancellationToken)
     {
         string modelName;
         try
@@ -352,31 +337,114 @@ public class ClientHandler
         }
         catch (FormatException)
         {
-            writer.Write(BuildResponse(CommandCode.DownloadImage, StatusCode.InvalidData));
+            await FrameWriter.WriteAsync(stream, BuildResponse(CommandCode.DownloadImage, StatusCode.InvalidData), cancellationToken);
             return;
         }
 
-        VehicleDto? vehicle = _vehicleService.GetDetail(modelName);
+        VehicleDto? vehicle = await _vehicleService.GetDetailAsync(modelName);
         if (vehicle?.ImagePath == null || !File.Exists(vehicle.ImagePath))
         {
-            writer.Write(BuildResponse(CommandCode.DownloadImage, StatusCode.NotFound));
+            await FrameWriter.WriteAsync(stream, BuildResponse(CommandCode.DownloadImage, StatusCode.NotFound), cancellationToken);
             return;
         }
 
         FileInfo fileInfo = new FileInfo(vehicle.ImagePath);
         string meta = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + VehicleCodec.EncodeDownloadImageMeta(fileInfo.Extension, fileInfo.Length);
 
-        writer.Write(new Message { Header = "RES", Cmd = CommandCode.DownloadImage, Data = meta });
+        await FrameWriter.WriteAsync(stream, new Message { Header = "RES", Cmd = CommandCode.DownloadImage, Data = meta }, cancellationToken);
 
-        using FileStream source = fileInfo.OpenRead();
-        FileTransfer.Send(_network!, source, fileInfo.Length);
+        await using FileStream source = new FileStream(fileInfo.FullName, FileMode.Open, FileAccess.Read,
+            FileShare.Read, FileTransfer.BlockSize, FileOptions.Asynchronous);
+        await FileTransfer.SendAsync(stream, source, fileInfo.Length, cancellationToken);
 
         Console.WriteLine($"Imagen de '{modelName}' enviada a cliente #{_clientId} ({fileInfo.Length} bytes).");
     }
 
-    private bool IsAuthenticated()
+    private async Task<Message> HandleRequestReservationAsync(Message request)
     {
-        return _authenticatedUsername != null;
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.RequestReservation, StatusCode.NotAuthenticated);
+
+        string modelName;
+        try
+        {
+            modelName = ReservationCodec.DecodeRequest(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.RequestReservation, StatusCode.InvalidData);
+        }
+
+        modelName = await CanonicalModelNameAsync(modelName);
+        var (status, reservationId) = await _reservationService.RequestReservationAsync(modelName,
+            _authenticatedUsername!);
+        if (status == StatusCode.Ok)
+            await _historyService.RegisterAsync(_authenticatedUsername!, "RequestReservation", modelName);
+
+        Console.WriteLine($"Reserva de '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+
+        if (status != StatusCode.Ok)
+            return BuildResponse(CommandCode.RequestReservation, status);
+
+        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + ReservationCodec.EncodeConfirmation(reservationId);
+        return new Message { Header = "RES", Cmd = CommandCode.RequestReservation, Data = data };
+    }
+
+    private async Task<Message> HandleGetHistoryAsync(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.GetHistory, StatusCode.NotAuthenticated);
+
+        IReadOnlyList<ActivityDto> activities = await _historyService.GetByUsernameAsync(_authenticatedUsername!);
+        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + ActivityCodec.EncodeActivityList(activities);
+
+        Console.WriteLine($"Historial de '{_authenticatedUsername}' consultado ({activities.Count} actividad/es).");
+
+        return new Message { Header = "RES", Cmd = CommandCode.GetHistory, Data = data };
+    }
+
+    private async Task<Message> HandleCancelReservationAsync(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.CancelReservation, StatusCode.NotAuthenticated);
+
+        Guid reservationId;
+        try
+        {
+            reservationId = ReservationCodec.DecodeCancellation(new StringReader(request.Data));
+        }
+        catch (FormatException)
+        {
+            return BuildResponse(CommandCode.CancelReservation, StatusCode.InvalidData);
+        }
+
+        StatusCode status = await _reservationService.CancelReservationAsync(reservationId, _authenticatedUsername!);
+        if (status == StatusCode.Ok)
+            await _historyService.RegisterAsync(_authenticatedUsername!, "CancelReservation", reservationId.ToString());
+
+        Console.WriteLine($"Cancelación de reserva '{reservationId}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
+        return BuildResponse(CommandCode.CancelReservation, status);
+    }
+
+    private async Task<Message> HandleGetReservationsAsync(Message request)
+    {
+        if (!IsAuthenticated())
+            return BuildResponse(CommandCode.GetReservations, StatusCode.NotAuthenticated);
+
+        IReadOnlyList<ReservationDto> reservations = await
+            _reservationService.GetReservationsAsync(_authenticatedUsername!);
+        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + ReservationCodec.EncodeReservationList(reservations);
+
+        Console.WriteLine($"Reservas de '{_authenticatedUsername}' consultadas ({reservations.Count} reserva/s).");
+        return new Message { Header = "RES", Cmd = CommandCode.GetReservations, Data = data };
+    }
+
+    private bool IsAuthenticated() => _authenticatedUsername != null;
+
+    private async Task<string> CanonicalModelNameAsync(string modelName)
+    {
+        VehicleDto? vehicle = await _vehicleService.GetDetailAsync(modelName);
+        return vehicle?.ModelName ?? modelName;
     }
 
     private static string DescribeStatus(StatusCode status)
@@ -419,91 +487,10 @@ public class ClientHandler
         }
     }
 
-    private Message HandleRequestReservation(Message request)
+    private static Message BuildResponse(CommandCode cmd, StatusCode status) => new Message
     {
-        if (!IsAuthenticated())
-            return BuildResponse(CommandCode.RequestReservation, StatusCode.NotAuthenticated);
-
-        string modelName;
-        try
-        {
-            modelName = ReservationCodec.DecodeRequest(new StringReader(request.Data));
-        }
-        catch (FormatException)
-        {
-            return BuildResponse(CommandCode.RequestReservation, StatusCode.InvalidData);
-        }
-
-        var (status, reservationId) = _reservationService.RequestReservation(modelName, _authenticatedUsername!);
-        if (status == StatusCode.Ok)
-            _historyService.Register(_authenticatedUsername!, "RequestReservation", modelName);
-
-        Console.WriteLine($"Reserva de '{modelName}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
-
-        if (status != StatusCode.Ok)
-            return BuildResponse(CommandCode.RequestReservation, status);
-
-        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + ReservationCodec.EncodeConfirmation(reservationId);
-
-        return new Message { Header = "RES", Cmd = CommandCode.RequestReservation, Data = data };
-    }
-
-    private Message HandleGetHistory(Message request)
-    {
-        if (!IsAuthenticated())
-            return BuildResponse(CommandCode.GetHistory, StatusCode.NotAuthenticated);
-
-        IReadOnlyList<ActivityDto> activities = _historyService.GetByUsername(_authenticatedUsername!);
-        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2) + ActivityCodec.EncodeActivityList(activities);
-
-        Console.WriteLine($"Historial de '{_authenticatedUsername}' consultado ({activities.Count} actividad/es).");
-
-        return new Message { Header = "RES", Cmd = CommandCode.GetHistory, Data = data };
-    }
-
-    private Message HandleCancelReservation(Message request)
-    {
-        if (!IsAuthenticated())
-            return BuildResponse(CommandCode.CancelReservation, StatusCode.NotAuthenticated);
-
-        Guid reservationId;
-        try
-        {
-            reservationId = ReservationCodec.DecodeCancellation(new StringReader(request.Data));
-        }
-        catch (FormatException)
-        {
-            return BuildResponse(CommandCode.CancelReservation, StatusCode.InvalidData);
-        }
-
-        StatusCode status = _reservationService.CancelReservation(reservationId, _authenticatedUsername!);
-        if (status == StatusCode.Ok)
-            _historyService.Register(_authenticatedUsername!, "CancelReservation", reservationId.ToString());
-
-        Console.WriteLine($"Cancelación de reserva '{reservationId}' por '{_authenticatedUsername}'. Estado: {DescribeStatus(status)}");
-        return BuildResponse(CommandCode.CancelReservation, status);
-    }
-
-    private Message HandleGetReservations(Message request)
-    {
-        if (!IsAuthenticated())
-            return BuildResponse(CommandCode.GetReservations, StatusCode.NotAuthenticated);
-
-        IReadOnlyList<ReservationDto> reservations = _reservationService.GetReservations(_authenticatedUsername!);
-        string data = FieldEncoder.EncodeInt((int)StatusCode.Ok, 2)
-            + ReservationCodec.EncodeReservationList(reservations);
-
-        Console.WriteLine($"Reservas de '{_authenticatedUsername}' consultadas ({reservations.Count} reserva/s).");
-        return new Message { Header = "RES", Cmd = CommandCode.GetReservations, Data = data };
-    }
-
-    private static Message BuildResponse(CommandCode cmd, StatusCode status)
-    {
-        return new Message
-        {
-            Header = "RES",
-            Cmd = cmd,
-            Data = FieldEncoder.EncodeInt((int)status, 2)
-        };
-    }
+        Header = "RES",
+        Cmd = cmd,
+        Data = FieldEncoder.EncodeInt((int)status, 2)
+    };
 }

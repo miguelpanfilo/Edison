@@ -5,12 +5,21 @@ namespace Edison.Server.Persistence;
 
 public static class SampleDataSeeder
 {
-    public static void Load(IUserRepository users, IVehicleRepository vehicles)
+    public static async Task<bool> LoadAsync(DatabaseConnection db, IUserRepository users, IVehicleRepository vehicles)
     {
-        foreach (string username in new[] { "demo1", "demo2", "demo3" })
-            users.Add(new UserDto { Username = username, Password = "demo1234" });
+        await using (var connection = await db.OpenAsync())
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT EXISTS(SELECT 1 FROM Usuarios) OR EXISTS(SELECT 1 FROM Vehiculos) " +
+                                  "OR EXISTS(SELECT 1 FROM Reservas) OR EXISTS(SELECT 1 FROM Historial)";
+            if (Convert.ToBoolean(await command.ExecuteScalarAsync()))
+                return false;
+        }
 
-        vehicles.TryAdd(new VehicleDto
+        foreach (string username in new[] { "demo1", "demo2", "demo3" })
+            await users.AddAsync(new UserDto { Username = username, Password = "demo1234" });
+
+        await vehicles.TryAddAsync(new VehicleDto
         {
             ModelName = "BYD Dolphin",
             Description = "Hatchback eléctrico para pruebas de reservas",
@@ -20,7 +29,7 @@ public static class SampleDataSeeder
             CreatorUsername = "demo1"
         });
 
-        vehicles.TryAdd(new VehicleDto
+        await vehicles.TryAddAsync(new VehicleDto
         {
             ModelName = "Tesla Model 3",
             Description = "Sedán eléctrico para pruebas de catálogo",
@@ -30,7 +39,7 @@ public static class SampleDataSeeder
             CreatorUsername = "demo2"
         });
 
-        vehicles.TryAdd(new VehicleDto
+        await vehicles.TryAddAsync(new VehicleDto
         {
             ModelName = "Renault Kwid E-Tech",
             Description = "Compacto eléctrico para pruebas de stock",
@@ -39,5 +48,6 @@ public static class SampleDataSeeder
             Stock = 2,
             CreatorUsername = "demo3"
         });
+        return true;
     }
 }
