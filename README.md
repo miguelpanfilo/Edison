@@ -8,6 +8,7 @@ Aplicación cliente-servidor TCP en .NET 8.0 para gestión de modelos de vehícu
 
 - **.NET 8.0 Runtime** instalado en la máquina ([descargar](https://dotnet.microsoft.com/en-us/download/dotnet/8.0))
 - Conexión de red entre el equipo servidor y los clientes (puede ser la misma máquina con `127.0.0.1`)
+- **MySQL 8** para el servidor. Lo más simple es usar el contenedor `mysql` de Docker Compose (ver [Base de datos](#base-de-datos))
 
 ---
 
@@ -168,27 +169,42 @@ Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP co
 
 ## Ejecución
 
+Para ejecutar las aplicaciones con Docker, ver [Docker](#docker). Esta sección explica cómo usar los ejecutables de `publish/`.
+
+### Base de datos
+
+El servidor necesita MySQL y termina con un error si no puede conectarse. Para levantar solo la base de datos con Docker, desde la raíz de la solución:
+
+```bash
+docker compose up -d mysql
+```
+
+La base queda disponible en `127.0.0.1:3307`, con las credenciales de desarrollo de `server.env.variables`. La primera vez crea las tablas y los triggers con `schema.sql`.
+
 ### Windows
 
-1. Abrir una terminal en `publish/windows/Edison.Server/` y ejecutar:
-   ```
-   Edison.Server.exe
+1. Abrir una terminal de PowerShell en `publish/windows/Edison.Server/`, definir las variables de la base de datos y ejecutar el servidor:
+   ```powershell
+   $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_NAME="edison"; $env:DB_USER="edison"; $env:DB_PASSWORD="edison_dev"
+   .\Edison.Server.exe
    ```
 2. Abrir otra terminal en `publish/windows/Edison.Client/` y ejecutar:
-   ```
-   Edison.Client.exe
+   ```powershell
+   .\Edison.Client.exe
    ```
 
 ### macOS
 
 1. Abrir una terminal en `publish/mac/Edison.Server/` y ejecutar:
-   ```
-   ./Edison.Server
+   ```bash
+   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev ./Edison.Server
    ```
 2. Abrir otra terminal en `publish/mac/Edison.Client/` y ejecutar:
-   ```
+   ```bash
    ./Edison.Client
    ```
+
+El resto de las variables (puerto, carpetas, tiempo de confirmación, datos de prueba) son opcionales y usan los valores por defecto de las tablas de configuración. Las carpetas de imágenes y comprobantes se crean en la carpeta desde la que se ejecuta el servidor. El cliente se conecta por defecto a `127.0.0.1:5000`; si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP`.
 
 ### Cerrar el servidor
 
