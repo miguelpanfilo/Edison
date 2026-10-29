@@ -97,7 +97,7 @@ public class VehicleService : IVehicleService
         if (current == null)
             return StatusCode.NotFound;
         if (current.Stock - current.ReservedUnits <= 0)
-            return StatusCode.OperationNotAllowed;
+            return StatusCode.NoStock;
         if (newData.Stock < current.ReservedUnits)
             return StatusCode.InvalidData;
         return StatusCode.OperationNotAllowed;
