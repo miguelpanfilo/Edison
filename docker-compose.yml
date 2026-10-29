@@ -1,6 +1,7 @@
 services:
   server:
     image: edison-server
+    container_name: edison-server
     build:
       context: .
       dockerfile: Edison.Server/Dockerfile
