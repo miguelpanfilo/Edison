@@ -74,7 +74,7 @@ public class VehicleService : IVehicleService
                 return;
             }
 
-            if (newData.Stock < v.ReservedUnits)
+            if (newData.Stock <= v.ReservedUnits)
             {
                 status = StatusCode.InvalidData;
                 return;
@@ -98,7 +98,7 @@ public class VehicleService : IVehicleService
             return StatusCode.NotFound;
         if (current.Stock - current.ReservedUnits <= 0)
             return StatusCode.NoStock;
-        if (newData.Stock < current.ReservedUnits)
+        if (newData.Stock <= current.ReservedUnits)
             return StatusCode.InvalidData;
         return StatusCode.OperationNotAllowed;
     }

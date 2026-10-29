@@ -328,7 +328,7 @@ public class VehicleMenu
                 Console.WriteLine($"Error: no se puede modificar '{name}' porque no tiene unidades disponibles (código {(int)status:D2}).");
                 break;
             case StatusCode.InvalidData:
-                Console.WriteLine("Error: el nuevo stock es menor que las reservas existentes.");
+                Console.WriteLine("Error: el nuevo stock debe ser mayor que las reservas existentes.");
                 break;
             case StatusCode.NotAuthenticated:
                 Console.WriteLine("Error: debe iniciar sesión para modificar un modelo.");

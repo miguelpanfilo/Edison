@@ -64,7 +64,7 @@ public class VehicleRepository : IVehicleRepository
                 "UPDATE Vehiculos SET Description = @description, Price = @price, PromisedDeliveryDate = @date, " +
                 "Stock = @stock, ImagePath = @imagePath, CreatorUsername = @creator " +
                 "WHERE ModelName = @modelName " +
-                "AND (@validateStock = 0 OR (Stock - ReservedUnits > 0 AND @stock >= ReservedUnits))";
+                "AND (@validateStock = 0 OR (Stock - ReservedUnits > 0 AND @stock > ReservedUnits))";
             cmd.Parameters.AddWithValue("@modelName", modelName);
             cmd.Parameters.AddWithValue("@validateStock", validateStock);
             cmd.Parameters.AddWithValue("@description", vehicle.Description);
