@@ -162,6 +162,7 @@ Cuando `EDISON_CARGAR_DATOS=true` y la base está vacía, el servidor inicia con
 |---|---|---|
 | `EDISON_SERVIDOR_IP` | Dirección IP del servidor al que conectarse | `127.0.0.1` |
 | `EDISON_SERVIDOR_PUERTO` | Puerto del servidor | `5000` |
+| `EDISON_CARPETA_DESCARGAS` | Carpeta por defecto para las imágenes descargadas | Carpeta desde la que se ejecuta el cliente |
 
 Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP correspondiente.
 
@@ -210,6 +211,8 @@ El resto de las variables (puerto, carpetas, tiempo de confirmación, datos de p
 
 Escribir `salir` en la consola del servidor y presionar Enter. El servidor cerrará todas las conexiones activas antes de terminar.
 
+Con Docker, el comando se escribe en la consola abierta con `docker start -ai edison-server` o `docker attach edison-server` (ver [Docker Compose](#docker-compose)).
+
 ### Comprobantes de reservas
 
 Al confirmarse una reserva se escribe `comprobante-{idReserva}.txt`, con el identificador, usuario, modelo y fecha de confirmación, en `EDISON_CARPETA_COMPROBANTES`. Cancelar una reserva pendiente interrumpe su temporizador y no genera comprobante. Cancelar una reserva que ya fue confirmada conserva el comprobante de esa confirmación.
@@ -226,25 +229,35 @@ automáticamente y mantienen la unidad ocupada hasta que el usuario las cancela.
 
 ### Requisitos
 
-- Docker instalado ([descargar](https://www.docker.com/products/docker-desktop))
+- Docker instalado
 
 ### Docker Compose
 
-El archivo `docker-compose.yml` define tres servicios: `mysql`, `server` y `client`. Desde la raíz de la solución:
+El archivo `docker-compose.yml` define tres servicios: `mysql`, `server` y `client`. Las imágenes se compilan a partir del código fuente; la carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
 
-1. Levantar la base de datos y el servidor:
+1. Levantar la base de datos. El comando termina cuando MySQL está listo para recibir conexiones:
    ```bash
-   docker compose up -d mysql server
+   docker compose up -d --wait mysql
    ```
-   El servidor espera a que MySQL esté listo antes de iniciar. Para ver su salida:
+2. Crear el servidor. Compila la imagen con el código actual:
    ```bash
-   docker compose logs server
+   docker compose up --no-start --build server
    ```
-2. Ejecutar un cliente (interactivo):
+3. Iniciar el servidor con su consola:
    ```bash
-   docker compose run client
+   docker start -ai edison-server
    ```
-   Se pueden abrir varios clientes ejecutando el comando en distintas terminales.
+   Muestra la salida desde el arranque y permite escribir `salir` para cerrarlo. Para dejar la consola sin detener el servidor, presionar Ctrl+P y luego Ctrl+Q. Para volver a ella:
+   ```bash
+   docker attach edison-server
+   ```
+4. En otra terminal, cuando el servidor muestre "Servidor escuchando en puerto 5000", ejecutar un cliente:
+   ```bash
+   docker compose run --rm --build client
+   ```
+   Se pueden abrir varios clientes ejecutando el comando en distintas terminales. Un mismo usuario puede iniciar sesión desde más de un cliente a la vez.
+
+Como alternativa sin consola, `docker compose up -d mysql server` inicia ambos en segundo plano y la salida del servidor se consulta con `docker compose logs server`.
 
 Para detener todo:
 
@@ -263,6 +276,28 @@ docker compose down -v
 | `mysql` | `server.env.variables` (+ `server.env`) | `3307` |
 | `server` | `server.env.variables` (+ `server.env`) | `5000` |
 | `client` | `client.env.variables` (+ `client.env`) | — |
+
+### Configuración local y datos de prueba
+
+Los archivos `server.env` y `client.env` redefinen valores sin modificar los archivos versionados (ver [Credenciales de la base de datos](#credenciales-de-la-base-de-datos)). Sus valores tienen prioridad sobre los de `.env.variables`.
+
+Por ejemplo, para iniciar el servidor con datos de prueba y con más tiempo para cancelar una reserva pendiente antes de que se resuelva, `server.env` contiene:
+
+```
+EDISON_CARGAR_DATOS=true
+EDISON_TIEMPO_CONFIRMACION_SEGUNDOS=30
+```
+
+Los cambios del servidor se aplican al recrear su contenedor:
+
+```bash
+docker compose up --no-start --force-recreate server
+docker start -ai edison-server
+```
+
+Los cambios de `client.env` se aplican en el próximo `docker compose run`.
+
+Para cambiar el puerto, definir el mismo valor en `EDISON_PUERTO` (en `server.env`) y en `EDISON_SERVIDOR_PUERTO` (en `client.env`). Los clientes ejecutados con Docker Compose se conectan por la red interna y no requieren otro cambio; para conectarse desde fuera de Docker, modificar además la línea `ports` del servicio `server` en `docker-compose.yml`.
 
 ### Acceso a imágenes y comprobantes desde el host
 
@@ -284,7 +319,7 @@ El cliente también monta carpetas del host:
 | `./imgs` | `/app/imgs` (solo lectura) | Imágenes para subir al dar de alta o modificar un modelo |
 | `./Descargas` | `/app/descargas` | Imágenes descargadas desde el cliente |
 
-Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, ingresá `/app/descargas`. Ambas carpetas están en `.gitignore`.
+Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, presioná Enter: la imagen se guarda en `/app/descargas` (`EDISON_CARPETA_DESCARGAS`). Ambas carpetas están en `.gitignore`.
 
 ### Construir las imágenes por separado
 
@@ -293,7 +328,7 @@ docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
 ```
 
-Para ejecutar el servidor sin Docker Compose, MySQL tiene que estar levantado (`docker compose up -d mysql`) y el contenedor debe unirse a su red:
+Para ejecutar el servidor sin Docker Compose, MySQL tiene que estar levantado (`docker compose up -d mysql`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
 
 ```powershell
 docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 edison-server
