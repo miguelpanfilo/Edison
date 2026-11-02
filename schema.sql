@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS Vehiculos (
     Stock INT NOT NULL,
     ReservedUnits INT NOT NULL DEFAULT 0,
     ImagePath VARCHAR(500) NULL,
-    CreatorUsername VARCHAR(100) NOT NULL
+    CreatorUsername VARCHAR(100) NOT NULL,
+    IsActive BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS Reservas (
@@ -51,6 +52,23 @@ BEGIN
 END$$
 
 DROP TRIGGER IF EXISTS trg_reserva_update$$
+
+DROP TRIGGER IF EXISTS trg_reserva_active$$
+
+CREATE TRIGGER trg_reserva_active
+BEFORE INSERT ON Reservas
+FOR EACH ROW PRECEDES trg_reserva_insert
+BEGIN
+    DECLARE activeModel BOOLEAN DEFAULT FALSE;
+
+    SELECT IsActive INTO activeModel
+    FROM Vehiculos WHERE ModelName = NEW.VehicleModelName FOR UPDATE;
+
+    IF NOT activeModel THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'VehicleNotActive', MYSQL_ERRNO = 45002;
+    END IF;
+END$$
 
 CREATE TRIGGER trg_reserva_update
 AFTER UPDATE ON Reservas

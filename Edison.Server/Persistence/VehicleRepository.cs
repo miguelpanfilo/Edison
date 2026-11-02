@@ -54,7 +54,7 @@ public class VehicleRepository : IVehicleRepository
         {
             await using MySqlConnection conn = await _db.OpenAsync();
             VehicleDto? vehicle = await ReadByNameAsync(conn, modelName);
-            if (vehicle is null)
+            if (vehicle is null || !vehicle.IsActive)
                 return false;
 
             update(vehicle);
@@ -63,7 +63,7 @@ public class VehicleRepository : IVehicleRepository
             cmd.CommandText =
                 "UPDATE Vehiculos SET Description = @description, Price = @price, PromisedDeliveryDate = @date, " +
                 "Stock = @stock, ImagePath = @imagePath, CreatorUsername = @creator " +
-                "WHERE ModelName = @modelName " +
+                "WHERE ModelName = @modelName AND IsActive = 1 " +
                 "AND (@validateStock = 0 OR (Stock - ReservedUnits > 0 AND @stock > ReservedUnits))";
             cmd.Parameters.AddWithValue("@modelName", modelName);
             cmd.Parameters.AddWithValue("@validateStock", validateStock);
@@ -89,12 +89,16 @@ public class VehicleRepository : IVehicleRepository
         {
             await using MySqlConnection conn = await _db.OpenAsync();
             VehicleDto? vehicle = await ReadByNameAsync(conn, modelName);
-            if (vehicle is null || !predicate(vehicle))
+            if (vehicle is null || !vehicle.IsActive || !predicate(vehicle))
                 return (false, null);
 
             await using MySqlCommand cmd = conn.CreateCommand();
-            cmd.CommandText = "DELETE FROM Vehiculos WHERE ModelName = @modelName AND ReservedUnits = 0";
+            cmd.CommandText =
+                "UPDATE Vehiculos SET IsActive = 0, ImagePath = NULL " +
+                "WHERE ModelName = @modelName AND IsActive = 1 AND ReservedUnits = 0 " +
+                "AND CreatorUsername = @creator";
             cmd.Parameters.AddWithValue("@modelName", modelName);
+            cmd.Parameters.AddWithValue("@creator", vehicle.CreatorUsername);
             int rows = await cmd.ExecuteNonQueryAsync();
             return (rows == 1, rows == 1 ? vehicle : null);
         }
@@ -115,7 +119,7 @@ public class VehicleRepository : IVehicleRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername " +
+            "SELECT ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername, IsActive " +
             "FROM Vehiculos";
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         var result = new List<VehicleDto>();
@@ -128,7 +132,7 @@ public class VehicleRepository : IVehicleRepository
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername " +
+            "SELECT ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername, IsActive " +
             "FROM Vehiculos WHERE ModelName = @modelName";
         cmd.Parameters.AddWithValue("@modelName", modelName);
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
@@ -146,7 +150,8 @@ public class VehicleRepository : IVehicleRepository
             Stock = reader.GetInt32("Stock"),
             ReservedUnits = reader.GetInt32("ReservedUnits"),
             ImagePath = reader.IsDBNull(reader.GetOrdinal("ImagePath")) ? null : reader.GetString("ImagePath"),
-            CreatorUsername = reader.GetString("CreatorUsername")
+            CreatorUsername = reader.GetString("CreatorUsername"),
+            IsActive = reader.GetBoolean("IsActive")
         };
     }
 }

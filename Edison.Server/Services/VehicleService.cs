@@ -34,7 +34,7 @@ public class VehicleService : IVehicleService
     public async Task<StatusCode> CanUploadImageAsync(string modelName, string username)
     {
         VehicleDto? vehicle = await _vehicleRepository.GetByNameAsync(modelName);
-        if (vehicle == null)
+        if (vehicle == null || !vehicle.IsActive)
             return StatusCode.NotFound;
 
         if (vehicle.CreatorUsername != username)
@@ -94,7 +94,7 @@ public class VehicleService : IVehicleService
         // A reservation can change stock after the callback validated it.
         // The SQL condition rejects that write; this read only selects the response.
         VehicleDto? current = await _vehicleRepository.GetByNameAsync(modelName);
-        if (current == null)
+        if (current == null || !current.IsActive)
             return StatusCode.NotFound;
         if (current.Stock - current.ReservedUnits <= 0)
             return StatusCode.NoStock;
@@ -103,14 +103,15 @@ public class VehicleService : IVehicleService
         return StatusCode.OperationNotAllowed;
     }
 
-    public Task<VehicleDto?> GetDetailAsync(string modelName)
+    public async Task<VehicleDto?> GetDetailAsync(string modelName)
     {
-        return _vehicleRepository.GetByNameAsync(modelName);
+        VehicleDto? vehicle = await _vehicleRepository.GetByNameAsync(modelName);
+        return vehicle?.IsActive == true ? vehicle : null;
     }
 
     public async Task<IReadOnlyList<VehicleDto>> FilterAsync(VehicleFilter criteria)
     {
-        IEnumerable<VehicleDto> query = await _vehicleRepository.GetAllAsync();
+        IEnumerable<VehicleDto> query = (await _vehicleRepository.GetAllAsync()).Where(v => v.IsActive);
 
         if (!string.IsNullOrWhiteSpace(criteria.ModelName))
             query = query.Where(v => v.ModelName.Contains(criteria.ModelName, StringComparison.OrdinalIgnoreCase));
@@ -133,7 +134,7 @@ public class VehicleService : IVehicleService
             return StatusCode.InvalidData;
 
         VehicleDto? vehicle = await _vehicleRepository.GetByNameAsync(modelName);
-        if (vehicle == null)
+        if (vehicle == null || !vehicle.IsActive)
             return StatusCode.NotFound;
 
         if (vehicle.CreatorUsername != requestingUsername || vehicle.ReservedUnits > 0)
