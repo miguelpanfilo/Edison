@@ -47,6 +47,32 @@ public class VehicleRepository : IVehicleRepository
         }
     }
 
+    public async Task<bool> TryReactivateAsync(VehicleDto vehicle)
+    {
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using MySqlConnection conn = await _db.OpenAsync();
+            await using MySqlCommand cmd = conn.CreateCommand();
+            cmd.CommandText =
+                "UPDATE Vehiculos SET Description = @description, Price = @price, " +
+                "PromisedDeliveryDate = @date, Stock = @stock, IsActive = 1 " +
+                "WHERE ModelName = @modelName AND IsActive = 0 AND ReservedUnits = 0 " +
+                "AND BINARY CreatorUsername = BINARY @creator";
+            cmd.Parameters.AddWithValue("@modelName", vehicle.ModelName);
+            cmd.Parameters.AddWithValue("@description", vehicle.Description);
+            cmd.Parameters.AddWithValue("@price", vehicle.Price);
+            cmd.Parameters.AddWithValue("@date", vehicle.PromisedDeliveryDate);
+            cmd.Parameters.AddWithValue("@stock", vehicle.Stock);
+            cmd.Parameters.AddWithValue("@creator", vehicle.CreatorUsername);
+            return await cmd.ExecuteNonQueryAsync() == 1;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
     public async Task<bool> TryUpdateAsync(string modelName, Action<VehicleDto> update, bool validateStock = false)
     {
         await _writeLock.WaitAsync();

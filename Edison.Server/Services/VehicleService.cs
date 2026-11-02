@@ -25,8 +25,19 @@ public class VehicleService : IVehicleService
         vehicle.CreatorUsername = creatorUsername;
         vehicle.ReservedUnits = 0;
         vehicle.ImagePath = null;
+        vehicle.IsActive = true;
 
-        return await _vehicleRepository.TryAddAsync(vehicle)
+        if (await _vehicleRepository.TryAddAsync(vehicle))
+            return StatusCode.Ok;
+
+        VehicleDto? existing = await _vehicleRepository.GetByNameAsync(vehicle.ModelName);
+        if (existing == null || existing.IsActive)
+            return StatusCode.VehicleAlreadyExists;
+        if (existing.CreatorUsername != creatorUsername)
+            return StatusCode.OperationNotAllowed;
+
+        vehicle.ModelName = existing.ModelName;
+        return await _vehicleRepository.TryReactivateAsync(vehicle)
             ? StatusCode.Ok
             : StatusCode.VehicleAlreadyExists;
     }
