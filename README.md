@@ -100,11 +100,7 @@ En Rider, la configuración de ejecución debe ser de tipo **.NET Launch Setting
 
 El script `schema.sql` crea las tablas y los triggers. Docker Compose lo monta en `/docker-entrypoint-initdb.d/` del servicio `mysql`, y MySQL lo ejecuta automáticamente la primera vez que se crea la base (ver [Docker Compose](#docker-compose)). El script crea las tablas dentro de la base indicada en `MYSQL_DATABASE`.
 
-Si ya tenés un volumen de MySQL anterior, recrealo para que los triggers se creen:
-```bash
-docker compose down -v
-docker compose up -d mysql server
-```
+Para actualizar una base existente, seguí el procedimiento de [migraciones](#aplicar-migraciones). Cambiar `schema.sql` o reiniciar el contenedor no actualiza las tablas de un volumen existente. Conservá el volumen para mantener sus datos.
 
 Para verificar que las tablas existen:
 
@@ -133,11 +129,33 @@ El puerto es `3307` (el del contenedor). Si en la máquina hay un MySQL instalad
 
 ### Ejecutar el script manualmente
 
-Para ejecutar el script a mano sobre una base existente:
+Para crear las tablas y los triggers manualmente en una base nueva:
 
 ```bash
 mysql -u <usuario> -p <nombre-base> < schema.sql
 ```
+
+### Aplicar migraciones
+
+Las migraciones son scripts SQL de la carpeta `migrations/` que actualizan una base existente conservando sus datos. Se aplican manualmente, antes de iniciar la aplicación actualizada; no se ejecutan automáticamente al arrancar el servidor o MySQL.
+
+1. Identificar los scripts pendientes según la versión instalada y leer sus instrucciones. Aplicarlos en orden numérico. El proyecto no registra automáticamente qué migraciones se ejecutaron: conservar un registro de los archivos aplicados a cada base.
+2. Detener las aplicaciones que escriben en la base y mantener MySQL encendido.
+3. Hacer un respaldo de la base, por ejemplo con **Server → Data Export** en MySQL Workbench, incluyendo estructura, datos y triggers.
+4. Abrir la conexión en Workbench con un usuario con permisos para realizar los cambios del script. Seleccionar la base correspondiente a `DB_NAME` como esquema predeterminado.
+5. Abrir el archivo SQL de cada migración pendiente y ejecutar el archivo completo. Si aparece un error, detener el procedimiento y revisar el estado de la base antes de continuar: una migración puede haber aplicado cambios parcialmente.
+6. Verificar los cambios de estructura y datos esperados por cada migración, registrar su aplicación e iniciar las aplicaciones actualizadas.
+
+También se puede ejecutar cada archivo desde el cliente de consola de MySQL:
+
+```text
+mysql -h <host> -P <puerto> -u <usuario> -p <nombre-base>
+mysql> SOURCE /ruta/al/proyecto/migrations/<archivo>.sql;
+```
+
+En Windows, usar `/` en la ruta del archivo, por ejemplo `C:/Git/proyecto/migrations/<archivo>.sql`. La ruta debe ser accesible desde el equipo o contenedor donde se ejecuta el cliente MySQL.
+
+Repetir una migración solo si sus instrucciones indican que admite reejecución. Para instalaciones nuevas, `schema.sql` define el esquema actual; las migraciones históricas ya incluidas en ese esquema no necesitan aplicarse.
 
 ### Datos de prueba precargados
 

@@ -18,8 +18,8 @@ public class ReservationRepository : IReservationRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "INSERT INTO Reservas (Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate) " +
-            "VALUES (@id, @vehicle, @username, @creation, @state, @lastUpdate)";
+            "INSERT INTO Reservas (Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate, ReservedPrice) " +
+            "VALUES (@id, @vehicle, @username, @creation, @state, @lastUpdate, NULL)";
         cmd.Parameters.AddWithValue("@id", reservation.Id.ToString());
         cmd.Parameters.AddWithValue("@vehicle", reservation.VehicleModelName);
         cmd.Parameters.AddWithValue("@username", reservation.RequestingUsername);
@@ -27,6 +27,8 @@ public class ReservationRepository : IReservationRepository
         cmd.Parameters.AddWithValue("@state", (int)reservation.State);
         cmd.Parameters.AddWithValue("@lastUpdate", reservation.LastUpdateDate);
         await cmd.ExecuteNonQueryAsync();
+        ReservationDto? stored = await ReadByIdAsync(conn, reservation.Id);
+        reservation.ReservedPrice = stored!.ReservedPrice;
     }
 
     public async Task<ReservationDto?> GetByIdAsync(Guid id)
@@ -40,7 +42,7 @@ public class ReservationRepository : IReservationRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate " +
+            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate, ReservedPrice " +
             "FROM Reservas WHERE RequestingUsername = @username";
         cmd.Parameters.AddWithValue("@username", username);
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
@@ -57,7 +59,6 @@ public class ReservationRepository : IReservationRepository
 
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
-        // The pending-state check and transition must be atomic with cancellation.
         cmd.CommandText =
             "UPDATE Reservas SET State = @state, LastUpdateDate = @lastUpdate " +
             "WHERE Id = @id AND State = @pending";
@@ -93,7 +94,7 @@ public class ReservationRepository : IReservationRepository
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate " +
+            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate, ReservedPrice " +
             "FROM Reservas WHERE Id = @id";
         cmd.Parameters.AddWithValue("@id", id.ToString());
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
@@ -109,7 +110,8 @@ public class ReservationRepository : IReservationRepository
             RequestingUsername = reader.GetString("RequestingUsername"),
             CreationDate = reader.GetDateTime("CreationDate"),
             State = (ReservationState)reader.GetInt32("State"),
-            LastUpdateDate = reader.GetDateTime("LastUpdateDate")
+            LastUpdateDate = reader.GetDateTime("LastUpdateDate"),
+            ReservedPrice = reader.IsDBNull(reader.GetOrdinal("ReservedPrice")) ? null : reader.GetInt32("ReservedPrice")
         };
     }
 }
