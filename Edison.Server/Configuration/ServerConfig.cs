@@ -10,6 +10,10 @@ public static class ServerConfig
     public static readonly int ReservationConfirmationSeconds;
     public static readonly string DbConnectionString;
     public static readonly bool LoadSampleData;
+    public static readonly string RabbitHost;
+    public static readonly int RabbitPort;
+    public static readonly string RabbitUser;
+    public static readonly string RabbitPassword;
 
     static ServerConfig()
     {
@@ -19,6 +23,10 @@ public static class ServerConfig
         ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);
         DbConnectionString = BuildDbConnectionString();
         LoadSampleData = ReadBool("EDISON_CARGAR_DATOS", false);
+        RabbitHost = ReadString("RABBITMQ_HOST", "localhost");
+        RabbitPort = ReadInt("RABBITMQ_PORT", 5672);
+        RabbitUser = ReadRequired("RABBITMQ_USER");
+        RabbitPassword = ReadRequired("RABBITMQ_PASSWORD");
     }
 
     private static string BuildDbConnectionString()

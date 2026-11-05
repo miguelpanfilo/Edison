@@ -1,0 +1,144 @@
+using System.Text;
+using Edison.Server.Persistence;
+using Edison.Server.Persistence.Interfaces;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
+
+namespace Edison.Server.Events;
+
+public class OutboxPublisher
+{
+    private const int BatchSize = 50;
+    private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+
+    // Tracking makes BasicPublishAsync wait for the broker's ack and fail on nack or basic.return.
+    private static readonly CreateChannelOptions ConfirmedChannel =
+        new(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true);
+
+    private readonly IOutboxRepository _outbox;
+    private readonly ConnectionFactory _factory;
+
+    public OutboxPublisher(IOutboxRepository outbox, string host, int port, string user, string password)
+    {
+        _outbox = outbox;
+        _factory = new ConnectionFactory
+        {
+            HostName = host,
+            Port = port,
+            UserName = user,
+            Password = password,
+            ClientProvidedName = "edison-server-outbox",
+            AutomaticRecoveryEnabled = false
+        };
+    }
+
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using IConnection connection = await _factory.CreateConnectionAsync(cancellationToken);
+                Console.WriteLine("Publicador de eventos conectado a RabbitMQ.");
+                await PublishPendingAsync(connection, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Publicador de eventos sin conexión: {ex.Message.TrimEnd('.')}. Reintento en {RetryDelay.TotalSeconds} s.");
+                if (!await WaitAsync(RetryDelay, cancellationToken))
+                    break;
+            }
+        }
+    }
+
+    private async Task PublishPendingAsync(IConnection connection, CancellationToken cancellationToken)
+    {
+        IChannel channel = await connection.CreateChannelAsync(ConfirmedChannel, cancellationToken);
+        try
+        {
+            while (true)
+            {
+                IReadOnlyList<OutboxMessage> pending = await _outbox.GetPendingAsync(BatchSize);
+                bool failed = false;
+                foreach (OutboxMessage message in pending)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (channel.IsClosed)
+                    {
+                        await channel.DisposeAsync();
+                        channel = await connection.CreateChannelAsync(ConfirmedChannel, cancellationToken);
+                    }
+                    if (!await TryPublishAsync(connection, channel, message, cancellationToken))
+                        failed = true;
+                }
+
+                if (failed)
+                    await Task.Delay(RetryDelay, cancellationToken);
+                else if (pending.Count < BatchSize)
+                    await Task.Delay(IdleDelay, cancellationToken);
+            }
+        }
+        finally
+        {
+            await channel.DisposeAsync();
+        }
+    }
+
+    private async Task<bool> TryPublishAsync(IConnection connection, IChannel channel, OutboxMessage message, CancellationToken cancellationToken)
+    {
+        var properties = new BasicProperties
+        {
+            Persistent = true,
+            MessageId = message.EventId.ToString(),
+            Type = message.EventType,
+            ContentType = "application/json"
+        };
+
+        try
+        {
+            await channel.BasicPublishAsync(message.Exchange, string.Empty, mandatory: true, properties,
+                Encoding.UTF8.GetBytes(message.Payload), cancellationToken);
+        }
+        catch (PublishException ex)
+        {
+            string error = ex is PublishReturnException returned
+                ? $"Sin ruta en el exchange '{returned.Exchange}': {returned.ReplyText}."
+                : "El broker no confirmó el mensaje.";
+            await RecordFailureAsync(message, error);
+            return false;
+        }
+        catch (OperationInterruptedException ex) when (connection.IsOpen)
+        {
+            // The broker closed only the channel (for example, the exchange does not exist); the next message gets a new one.
+            await RecordFailureAsync(message, ex.ShutdownReason?.ReplyText ?? ex.Message);
+            return false;
+        }
+
+        await _outbox.MarkSentAsync(message.Id, DateTime.Now);
+        return true;
+    }
+
+    private async Task RecordFailureAsync(OutboxMessage message, string error)
+    {
+        await _outbox.RecordFailureAsync(message.Id, error);
+        Console.WriteLine($"Evento {message.EventId} ({message.EventType}) queda pendiente: {error}");
+    }
+
+    private static async Task<bool> WaitAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(delay, cancellationToken);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+}
