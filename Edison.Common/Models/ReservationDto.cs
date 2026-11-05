@@ -8,4 +8,5 @@ public class ReservationDto
     public DateTime CreationDate { get; set; }
     public ReservationState State { get; set; }
     public DateTime LastUpdateDate { get; set; }
+    public int? ReservedPrice { get; set; }
 }
