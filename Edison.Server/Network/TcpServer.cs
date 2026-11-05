@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Edison.Server.Configuration;
+using Edison.Server.Events;
 using Edison.Server.Persistence;
 using Edison.Server.Services;
 using Edison.Server.Services.Interfaces;
@@ -41,6 +42,10 @@ public class TcpServer
         IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
 
+        IOutboxRepository outboxRepository = new OutboxRepository(db);
+        var outboxPublisher = new OutboxPublisher(outboxRepository, ServerConfig.RabbitHost, ServerConfig.RabbitPort,
+            ServerConfig.RabbitUser, ServerConfig.RabbitPassword);
+
         using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         IPEndPoint endpoint = new IPEndPoint(IPAddress.Any, port);
         listener.Bind(endpoint);
@@ -49,6 +54,7 @@ public class TcpServer
         Console.WriteLine($"Servidor escuchando en puerto {port}. Imágenes en '{Path.GetFullPath(imagesFolder)}'.");
 
         var sessions = new List<Task>();
+        Task publisherTask = outboxPublisher.RunAsync(sessionToken);
         try
         {
             while (true)
@@ -75,6 +81,7 @@ public class TcpServer
             finally
             {
                 await reservationService.StopAsync();
+                await publisherTask;
             }
         }
     }
