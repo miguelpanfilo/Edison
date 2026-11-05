@@ -54,6 +54,7 @@ public class OutboxPublisher
                     break;
             }
         }
+        Console.WriteLine("Publicador de eventos detenido.");
     }
 
     private async Task PublishPendingAsync(IConnection connection, CancellationToken cancellationToken)
