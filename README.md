@@ -251,11 +251,11 @@ automáticamente y mantienen la unidad ocupada hasta que el usuario las cancela.
 
 ### Docker Compose
 
-El archivo `docker-compose.yml` define tres servicios: `mysql`, `server` y `client`. Las imágenes se compilan a partir del código fuente; la carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
+El archivo `docker-compose.yml` define cuatro servicios: `mysql`, `rabbitmq`, `server` y `client`. Las imágenes se compilan a partir del código fuente; la carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
 
-1. Levantar la base de datos. El comando termina cuando MySQL está listo para recibir conexiones:
+1. Levantar la base de datos y RabbitMQ. El comando termina cuando ambos están listos para recibir conexiones:
    ```bash
-   docker compose up -d --wait mysql
+   docker compose up -d --wait mysql rabbitmq
    ```
 2. Crear el servidor. Compila la imagen con el código actual:
    ```bash
@@ -283,7 +283,7 @@ Para detener todo:
 docker compose down
 ```
 
-Para borrar también los datos de la base:
+Para borrar también los datos de la base y los mensajes pendientes de RabbitMQ:
 
 ```bash
 docker compose down -v
@@ -292,6 +292,7 @@ docker compose down -v
 | Servicio | Variables | Puerto en el host |
 |---|---|---|
 | `mysql` | `server.env.variables` (+ `server.env`) | `3307` |
+| `rabbitmq` | — (ver [RabbitMQ](#rabbitmq)) | `5672`, `15672` |
 | `server` | `server.env.variables` (+ `server.env`) | `5000` |
 | `client` | `client.env.variables` (+ `client.env`) | — |
 
@@ -338,6 +339,60 @@ El cliente también monta carpetas del host:
 | `./Descargas` | `/app/descargas` | Imágenes descargadas desde el cliente |
 
 Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, presioná Enter: la imagen se guarda en `/app/descargas` (`EDISON_CARPETA_DESCARGAS`). Ambas carpetas están en `.gitignore`.
+
+### RabbitMQ
+
+El servicio `rabbitmq` (imagen `rabbitmq:4.1.8-management`, contenedor `edison-rabbitmq`) distribuye los eventos del servidor principal a los servicios que los consumen. El servidor espera a que RabbitMQ esté listo antes de arrancar.
+
+#### Topología
+
+Los exchanges, colas y bindings se definen en `rabbitmq/definitions.json`. `rabbitmq/rabbitmq.conf` indica a RabbitMQ que cargue ese archivo al arrancar, antes de aceptar conexiones. Así las colas existen aunque sus consumidores todavía no se hayan iniciado: un exchange fanout descarta en silencio los mensajes si no tiene colas enlazadas.
+
+| Exchange (fanout) | Cola | Consumidor |
+|---|---|---|
+| `ventas` | `estadisticas.ventas` | Servidor de estadísticas |
+| `ventas` | `comprobantes.ventas` | Servidor de comprobantes |
+| `reservas` | `estadisticas.reservas` | Servidor de estadísticas |
+| `vehiculos` | `estadisticas.vehiculos` | Servidor de estadísticas |
+
+Cada exchange agrupa una familia de eventos (ver los contratos en `Edison.Common/Events`). Cada servicio enlaza una cola propia solo a las familias que le interesan. Varias instancias del servidor de comprobantes pueden consumir de `comprobantes.ventas` y se reparten los mensajes.
+
+Las cuatro colas son de tipo **quorum**: son durables, guardan siempre los mensajes en disco y admiten `delivery-limit`, que se configura para el manejo de reentregas. En RabbitMQ 4.1 el límite por defecto es de 20 entregas. Quien declare estas colas desde el código debe usar los mismos parámetros: `durable: true`, `exclusive: false`, `autoDelete: false` y el argumento `x-queue-type: quorum`. Los mensajes se publican persistentes (`Persistent = true`).
+
+Para cambiar la topología, editar `definitions.json` y reiniciar el contenedor: `docker compose restart rabbitmq`.
+
+#### Usuario y conexión
+
+Cuando RabbitMQ carga definiciones al arrancar, no crea el usuario por defecto (`guest`) ni el de `RABBITMQ_DEFAULT_USER`. Por eso el usuario se declara en `definitions.json`, con la contraseña hasheada:
+
+| Dato | Valor de desarrollo |
+|---|---|
+| Usuario | `edison` |
+| Contraseña | `edison_dev` |
+| Host desde otros contenedores | `rabbitmq:5672` |
+| Host desde el equipo | `localhost:5672` |
+
+Las aplicaciones reciben estos datos por las variables `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER` y `RABBITMQ_PASSWORD`, definidas en `server.env.variables`.
+
+Para usar otra contraseña, generar su hash con el contenedor en ejecución, reemplazar `password_hash` en `definitions.json`, reiniciar el contenedor y definir la misma contraseña en `RABBITMQ_PASSWORD` (en `server.env`):
+
+```bash
+docker exec edison-rabbitmq gosu rabbitmq rabbitmqctl hash_password <nueva-contraseña>
+```
+
+Los comandos de diagnóstico se ejecutan como el usuario `rabbitmq` (`gosu rabbitmq ...`), igual que el healthcheck del compose. Ejecutados como root durante el arranque, crean el archivo `.erlang.cookie` con otro dueño y el broker termina con un error `eacces`.
+
+#### Interfaz web
+
+La interfaz de administración está en <http://localhost:15672> (usuario `edison`, contraseña `edison_dev`). En **Queues and Streams** se ven las colas y la cantidad de mensajes pendientes. La misma información se obtiene por consola:
+
+```bash
+docker exec edison-rabbitmq gosu rabbitmq rabbitmqctl list_queues name type messages
+```
+
+#### Persistencia
+
+Los datos de RabbitMQ se guardan en el volumen `rabbitmq-data`. RabbitMQ los organiza según el nombre del nodo (`rabbit@<hostname>`), por eso el servicio tiene `hostname: rabbitmq` fijo: con otro hostname, un contenedor nuevo no encuentra las colas ni los mensajes anteriores. Los mensajes pendientes se conservan con `docker compose restart rabbitmq` y con `docker compose down` sin `-v`.
 
 ### Construir las imágenes por separado
 
