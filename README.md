@@ -8,7 +8,8 @@ Aplicación cliente-servidor TCP en .NET 8.0 para gestión de modelos de vehícu
 
 - **.NET 8.0 Runtime** instalado en la máquina ([descargar](https://dotnet.microsoft.com/en-us/download/dotnet/8.0))
 - Conexión de red entre el equipo servidor y los clientes (puede ser la misma máquina con `127.0.0.1`)
-- **MySQL 8** para el servidor. Lo más simple es usar el contenedor `mysql` de Docker Compose (ver [Base de datos](#base-de-datos))
+- **MySQL 8** para el servidor. Lo más simple es usar el contenedor `mysql` de Docker Compose (ver [Base de datos y RabbitMQ](#base-de-datos-y-rabbitmq))
+- **RabbitMQ 4** para publicar los eventos del servidor. Lo más simple es usar el contenedor `rabbitmq` de Docker Compose (ver [RabbitMQ](#rabbitmq))
 
 ---
 
@@ -61,6 +62,12 @@ La configuración se realiza mediante variables de entorno. Si alguna variable r
 | `DB_NAME` | Nombre de la base de datos | **requerida** |
 | `DB_USER` | Usuario de la base de datos | **requerida** |
 | `DB_PASSWORD` | Contraseña del usuario de la base de datos | **requerida** |
+| `RABBITMQ_HOST` | Host de RabbitMQ | `localhost` |
+| `RABBITMQ_PORT` | Puerto AMQP de RabbitMQ | `5672` |
+| `RABBITMQ_USER` | Usuario de RabbitMQ | **requerida** |
+| `RABBITMQ_PASSWORD` | Contraseña del usuario de RabbitMQ | **requerida** |
+
+Si RabbitMQ no está disponible, el servidor igual atiende clientes: los eventos quedan pendientes en la base y se publican cuando el broker vuelve (ver [Publicación de eventos](#publicación-de-eventos)).
 
 ### Credenciales de la base de datos
 
@@ -75,7 +82,7 @@ El código no contiene credenciales. Las variables de entorno de cada componente
 
 Con los valores de desarrollo el sistema funciona sin configuración adicional. Para usar otras credenciales, crear `server.env` con las variables a cambiar (por ejemplo `DB_PASSWORD`, `MYSQL_PASSWORD` con el mismo valor, y `MYSQL_ROOT_PASSWORD`). Si se cambian después de crear la base, hay que recrearla con `docker compose down -v`.
 
-Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edison.Server/Properties/launchSettings.json`, que también está en `.gitignore`:
+Para ejecutar el servidor desde el IDE, las variables `DB_*` y `RABBITMQ_*` se definen en `Edison.Server/Properties/launchSettings.json`, que también está en `.gitignore`:
 
 ```json
 {
@@ -87,7 +94,10 @@ Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edis
         "DB_PORT": "3307",
         "DB_NAME": "edison",
         "DB_USER": "edison",
-        "DB_PASSWORD": "edison_dev"
+        "DB_PASSWORD": "edison_dev",
+        "RABBITMQ_HOST": "localhost",
+        "RABBITMQ_USER": "edison",
+        "RABBITMQ_PASSWORD": "edison_dev"
       }
     }
   }
@@ -98,7 +108,7 @@ En Rider, la configuración de ejecución debe ser de tipo **.NET Launch Setting
 
 ### Tablas
 
-El script `schema.sql` crea las tablas y los triggers. Docker Compose lo monta en `/docker-entrypoint-initdb.d/` del servicio `mysql`, y MySQL lo ejecuta automáticamente la primera vez que se crea la base (ver [Docker Compose](#docker-compose)). El script crea las tablas dentro de la base indicada en `MYSQL_DATABASE`.
+El script `schema.sql` crea las tablas y los triggers. La tabla `Outbox` guarda los eventos pendientes de publicar en RabbitMQ (ver [Publicación de eventos](#publicación-de-eventos)). Docker Compose lo monta en `/docker-entrypoint-initdb.d/` del servicio `mysql`, y MySQL lo ejecuta automáticamente la primera vez que se crea la base (ver [Docker Compose](#docker-compose)). El script crea las tablas dentro de la base indicada en `MYSQL_DATABASE`.
 
 Para actualizar una base existente, seguí el procedimiento de [migraciones](#aplicar-migraciones). Cambiar `schema.sql` o reiniciar el contenedor no actualiza las tablas de un volumen existente. Conservá el volumen para mantener sus datos.
 
@@ -190,21 +200,22 @@ Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP co
 
 Para ejecutar las aplicaciones con Docker, ver [Docker](#docker). Esta sección explica cómo usar los ejecutables de `publish/`.
 
-### Base de datos
+### Base de datos y RabbitMQ
 
-El servidor necesita MySQL y termina con un error si no puede conectarse. Para levantar solo la base de datos con Docker, desde la raíz de la solución:
+El servidor necesita MySQL y termina con un error si no puede conectarse. También publica eventos en RabbitMQ. Para levantar ambos con Docker, desde la raíz de la solución:
 
 ```bash
-docker compose up -d --wait mysql
+docker compose up -d --wait mysql rabbitmq
 ```
 
-La base queda disponible en `127.0.0.1:3307`, con las credenciales de desarrollo de `server.env.variables`. La primera vez crea las tablas y los triggers con `schema.sql`.
+La base queda disponible en `127.0.0.1:3307` y RabbitMQ en `127.0.0.1:5672`, con las credenciales de desarrollo de `server.env.variables`. La primera vez se crean las tablas y los triggers con `schema.sql`.
 
 ### Windows
 
-1. Abrir una terminal de PowerShell en `publish/windows/Edison.Server/`, definir las variables de la base de datos y ejecutar el servidor:
+1. Abrir una terminal de PowerShell en `publish/windows/Edison.Server/`, definir las variables de la base de datos y de RabbitMQ y ejecutar el servidor:
    ```powershell
    $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_NAME="edison"; $env:DB_USER="edison"; $env:DB_PASSWORD="edison_dev"
+   $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
    .\Edison.Server.exe
    ```
 2. Abrir otra terminal en `publish/windows/Edison.Client/` y ejecutar:
@@ -216,7 +227,7 @@ La base queda disponible en `127.0.0.1:3307`, con las credenciales de desarrollo
 
 1. Abrir una terminal en `publish/mac/Edison.Server/` y ejecutar:
    ```bash
-   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev ./Edison.Server
+   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev ./Edison.Server
    ```
 2. Abrir otra terminal en `publish/mac/Edison.Client/` y ejecutar:
    ```bash
@@ -394,6 +405,47 @@ docker exec edison-rabbitmq gosu rabbitmq rabbitmqctl list_queues name type mess
 
 Los datos de RabbitMQ se guardan en el volumen `rabbitmq-data`. RabbitMQ los organiza según el nombre del nodo (`rabbit@<hostname>`), por eso el servicio tiene `hostname: rabbitmq` fijo: con otro hostname, un contenedor nuevo no encuentra las colas ni los mensajes anteriores. Los mensajes pendientes se conservan con `docker compose restart rabbitmq` y con `docker compose down` sin `-v`.
 
+#### Publicación de eventos
+
+El servidor no publica los eventos directamente: los guarda en la tabla `Outbox` dentro de la misma transacción que el cambio que los origina. Si la operación hace rollback, no queda ni el cambio ni el evento. Una tarea del servidor, que arranca y se detiene con él, publica los pendientes:
+
+1. Lee hasta 50 eventos pendientes, en el orden en que se guardaron.
+2. Publica cada uno en su exchange como mensaje persistente, con `MessageId` igual al `eventId` y `mandatory: true`.
+3. Espera la confirmación del broker (publisher confirms). Marca el evento como enviado solo si el broker lo confirmó y el mensaje llegó a alguna cola.
+4. Si el broker lo rechaza, el mensaje no tiene ruta (exchange sin colas) o el exchange no existe, el evento queda pendiente: se suma un intento, se guarda el error en `LastError` y se reintenta a los 5 segundos con el mismo `eventId`.
+
+Si RabbitMQ no está disponible, la tarea reintenta la conexión cada 5 segundos y el servidor sigue atendiendo clientes. Los pendientes se conservan en la base y se publican al reiniciar el servidor o cuando vuelve el broker.
+
+| Columna de `Outbox` | Contenido |
+|---|---|
+| `EventId` | Identificador único del evento (`UNIQUE`) |
+| `Exchange` | Exchange de destino: `vehiculos`, `reservas` o `ventas` (`EventExchanges`) |
+| `EventType` | Tipo de evento, por ejemplo `reserva.confirmada` |
+| `Payload` | Evento completo en JSON (`EventCodec`) |
+| `State` | `0` pendiente, `1` enviado |
+| `Attempts`, `LastError` | Intentos fallidos y último error |
+| `CreatedAt`, `SentAt` | Fecha en que se guardó y en que se confirmó el envío |
+
+Para ver los pendientes:
+
+```bash
+docker compose exec mysql mysql -u edison -p edison -e "SELECT EventId, Exchange, EventType, Attempts, LastError FROM Outbox WHERE State = 0;"
+```
+
+La entrega es al menos una vez: si el servidor se detiene entre la confirmación del broker y el marcado como enviado, el evento se vuelve a publicar con el mismo `eventId`. Los consumidores descartan los repetidos por `eventId`.
+
+Para guardar un evento desde una operación, se usa `IOutboxRepository.AddAsync` con la conexión y la transacción de esa operación:
+
+```csharp
+await using MySqlConnection conn = await db.OpenAsync();
+await using MySqlTransaction tx = await conn.BeginTransactionAsync();
+// cambio de negocio con la misma conexión y transacción
+await outboxRepository.AddAsync(conn, tx, EventExchanges.Reservations, evento);
+await tx.CommitAsync();
+```
+
+`AddAsync` valida el evento con `EventCodec`: si es inválido lanza `JsonException` antes del commit.
+
 ### Construir las imágenes por separado
 
 ```bash
@@ -401,7 +453,7 @@ docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
 ```
 
-Para ejecutar el servidor sin Docker Compose, MySQL tiene que estar levantado (`docker compose up -d mysql`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
+Para ejecutar el servidor sin Docker Compose, MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
 
 ```powershell
 docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 edison-server
