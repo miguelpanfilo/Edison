@@ -10,4 +10,5 @@ public class VehicleDto
     public int ReservedUnits { get; set; }
     public string? ImagePath { get; set; }
     public string CreatorUsername { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
 }

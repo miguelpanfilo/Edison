@@ -31,7 +31,8 @@ public class ReservationService : IReservationService
         if (string.IsNullOrWhiteSpace(vehicleModelName))
             return (StatusCode.InvalidData, Guid.Empty);
 
-        if (await _vehicleRepository.GetByNameAsync(vehicleModelName) == null)
+        VehicleDto? vehicle = await _vehicleRepository.GetByNameAsync(vehicleModelName);
+        if (vehicle == null || !vehicle.IsActive)
             return (StatusCode.NotFound, Guid.Empty);
 
         DateTime now = DateTime.Now;
@@ -52,6 +53,10 @@ public class ReservationService : IReservationService
         catch (MySqlException ex) when (ex.Number == 45001)
         {
             return (StatusCode.NoStock, Guid.Empty);
+        }
+        catch (MySqlException ex) when (ex.Number == 45002)
+        {
+            return (StatusCode.NotFound, Guid.Empty);
         }
         lock (_processingLock)
         {

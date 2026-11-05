@@ -30,7 +30,8 @@ public class ReservationProcessor
         if (reservation == null || reservation.State != ReservationState.Pending)
             return;
 
-        bool vehicleExists = await _vehicleRepository.GetByNameAsync(reservation.VehicleModelName) != null;
+        VehicleDto? vehicle = await _vehicleRepository.GetByNameAsync(reservation.VehicleModelName);
+        bool vehicleExists = vehicle?.IsActive == true;
         ReservationState newState = vehicleExists ? ReservationState.Confirmed : ReservationState.Rejected;
 
         cancellationToken.ThrowIfCancellationRequested();
