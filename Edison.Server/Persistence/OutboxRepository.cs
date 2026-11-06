@@ -43,8 +43,10 @@ public class OutboxRepository : IOutboxRepository
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
             "SELECT Id, EventId, Exchange, EventType, Payload, Attempts " +
-            "FROM Outbox WHERE State = @state ORDER BY Id LIMIT @limit";
+            "FROM Outbox WHERE State = @state AND (NextAttemptAt IS NULL OR NextAttemptAt <= @now) " +
+            "ORDER BY Id LIMIT @limit";
         cmd.Parameters.AddWithValue("@state", Pending);
+        cmd.Parameters.AddWithValue("@now", DateTime.Now);
         cmd.Parameters.AddWithValue("@limit", limit);
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         var result = new List<OutboxMessage>();
@@ -77,16 +79,17 @@ public class OutboxRepository : IOutboxRepository
         return await cmd.ExecuteNonQueryAsync() == 1;
     }
 
-    public async Task RecordFailureAsync(long id, string error)
+    public async Task RecordFailureAsync(long id, string error, DateTime nextAttemptAt)
     {
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "UPDATE Outbox SET Attempts = Attempts + 1, LastError = @error " +
+            "UPDATE Outbox SET Attempts = Attempts + 1, LastError = @error, NextAttemptAt = @nextAttemptAt " +
             "WHERE Id = @id AND State = @pending";
         cmd.Parameters.AddWithValue("@id", id);
         cmd.Parameters.AddWithValue("@pending", Pending);
         cmd.Parameters.AddWithValue("@error", error.Length > MaxErrorLength ? error[..MaxErrorLength] : error);
+        cmd.Parameters.AddWithValue("@nextAttemptAt", nextAttemptAt);
         await cmd.ExecuteNonQueryAsync();
     }
 }

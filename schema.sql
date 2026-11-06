@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS Outbox (
     SentAt DATETIME(6) NULL,
     Attempts INT NOT NULL DEFAULT 0,
     LastError VARCHAR(500) NULL,
+    NextAttemptAt DATETIME(6) NULL,
     INDEX IX_Outbox_Pendientes (State, Id)
 );
 

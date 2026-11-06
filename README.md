@@ -409,10 +409,10 @@ Los datos de RabbitMQ se guardan en el volumen `rabbitmq-data`. RabbitMQ los org
 
 El servidor no publica los eventos directamente: los guarda en la tabla `Outbox` dentro de la misma transacción que el cambio que los origina. Si la operación hace rollback, no queda ni el cambio ni el evento. Una tarea del servidor, que arranca y se detiene con él, publica los pendientes:
 
-1. Lee hasta 50 eventos pendientes, en el orden en que se guardaron.
+1. Lee hasta 50 eventos pendientes cuyo próximo intento ya llegó, en el orden en que se guardaron.
 2. Publica cada uno en su exchange como mensaje persistente, con `MessageId` igual al `eventId` y `mandatory: true`.
 3. Espera la confirmación del broker (publisher confirms). Marca el evento como enviado solo si el broker lo confirmó y el mensaje llegó a alguna cola.
-4. Si el broker lo rechaza, el mensaje no tiene ruta (exchange sin colas) o el exchange no existe, el evento queda pendiente: se suma un intento, se guarda el error en `LastError` y se reintenta a los 5 segundos con el mismo `eventId`.
+4. Si el broker lo rechaza, el mensaje no tiene ruta (exchange sin colas) o el exchange no existe, el evento queda pendiente: se suma un intento, se guarda el error en `LastError` y se reintenta a los 5 segundos con el mismo `eventId`. La espera es por evento: mientras tanto se siguen publicando los demás pendientes, así que un evento que falla puede quedar después de otros guardados más tarde.
 
 Si RabbitMQ no está disponible, la tarea reintenta la conexión cada 5 segundos y el servidor sigue atendiendo clientes. Los pendientes se conservan en la base y se publican al reiniciar el servidor o cuando vuelve el broker.
 
@@ -424,6 +424,7 @@ Si RabbitMQ no está disponible, la tarea reintenta la conexión cada 5 segundos
 | `Payload` | Evento completo en JSON (`EventCodec`) |
 | `State` | `0` pendiente, `1` enviado |
 | `Attempts`, `LastError` | Intentos fallidos y último error |
+| `NextAttemptAt` | Fecha a partir de la cual se reintenta un evento que falló (`NULL` si nunca falló) |
 | `CreatedAt`, `SentAt` | Fecha en que se guardó y en que se confirmó el envío |
 
 Para ver los pendientes:

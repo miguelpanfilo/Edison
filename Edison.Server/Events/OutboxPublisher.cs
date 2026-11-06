@@ -68,7 +68,6 @@ public class OutboxPublisher
                 try
                 {
                     IReadOnlyList<OutboxMessage> pending = await _outbox.GetPendingAsync(BatchSize);
-                    bool failed = false;
                     foreach (OutboxMessage message in pending)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -77,13 +76,10 @@ public class OutboxPublisher
                             await channel.DisposeAsync();
                             channel = await connection.CreateChannelAsync(ConfirmedChannel, cancellationToken);
                         }
-                        if (!await TryPublishAsync(connection, channel, message, cancellationToken))
-                            failed = true;
+                        await TryPublishAsync(connection, channel, message, cancellationToken);
                     }
 
-                    if (failed)
-                        await Task.Delay(RetryDelay, cancellationToken);
-                    else if (pending.Count < BatchSize)
+                    if (pending.Count < BatchSize)
                         await Task.Delay(IdleDelay, cancellationToken);
                 }
                 catch (DbException ex)
@@ -100,7 +96,7 @@ public class OutboxPublisher
         }
     }
 
-    private async Task<bool> TryPublishAsync(IConnection connection, IChannel channel, OutboxMessage message, CancellationToken cancellationToken)
+    private async Task TryPublishAsync(IConnection connection, IChannel channel, OutboxMessage message, CancellationToken cancellationToken)
     {
         var properties = new BasicProperties
         {
@@ -121,22 +117,22 @@ public class OutboxPublisher
                 ? $"Sin ruta en el exchange '{returned.Exchange}': {returned.ReplyText}."
                 : "El broker no confirmó el mensaje.";
             await RecordFailureAsync(message, error);
-            return false;
+            return;
         }
         catch (OperationInterruptedException ex) when (connection.IsOpen)
         {
             // The broker closed only the channel (for example, the exchange does not exist); the next message gets a new one.
             await RecordFailureAsync(message, ex.ShutdownReason?.ReplyText ?? ex.Message);
-            return false;
+            return;
         }
 
         await _outbox.MarkSentAsync(message.Id, DateTime.Now);
-        return true;
     }
 
+    // The retry is scheduled per event, so a failing event does not hold back the ones after it.
     private async Task RecordFailureAsync(OutboxMessage message, string error)
     {
-        await _outbox.RecordFailureAsync(message.Id, error);
+        await _outbox.RecordFailureAsync(message.Id, error, DateTime.Now + RetryDelay);
         Console.WriteLine($"Evento {message.EventId} ({message.EventType}) queda pendiente: {error}");
     }
 
