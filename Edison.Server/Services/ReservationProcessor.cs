@@ -1,4 +1,5 @@
 using Edison.Common.Models;
+using Edison.Server.Events;
 using Edison.Server.Persistence.Interfaces;
 
 namespace Edison.Server.Services;
@@ -10,16 +11,18 @@ public class ReservationProcessor
     private readonly IReservationRepository _reservationRepository;
     private readonly IVehicleRepository _vehicleRepository;
     private readonly ReceiptService _receiptService;
+    private readonly CatalogChangeNotifier _catalogNotifier;
 
     public ReservationProcessor(Guid reservationId, int delaySeconds,
         IReservationRepository reservationRepository, IVehicleRepository vehicleRepository,
-        ReceiptService receiptService)
+        ReceiptService receiptService, CatalogChangeNotifier catalogNotifier)
     {
         _reservationId = reservationId;
         _delaySeconds = delaySeconds;
         _reservationRepository = reservationRepository;
         _vehicleRepository = vehicleRepository;
         _receiptService = receiptService;
+        _catalogNotifier = catalogNotifier;
     }
 
     public async Task ProcessAsync(CancellationToken cancellationToken)
@@ -44,6 +47,8 @@ public class ReservationProcessor
             reservation.LastUpdateDate = confirmationDate;
             if (newState == ReservationState.Confirmed)
                 await _receiptService.GenerateAsync(reservation);
+            if (newState == ReservationState.Rejected)
+                await _catalogNotifier.NotifyAsync(reservation.VehicleModelName);
 
             string stateLabel = newState switch
             {

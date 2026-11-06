@@ -25,6 +25,7 @@ public class TcpServer
 
         IOutboxRepository outboxRepository = new OutboxRepository(db);
         VehicleRepository vehicleRepository = new VehicleRepository(db, outboxRepository);
+        var catalogNotifier = new CatalogChangeNotifier(vehicleRepository);
         if (loadSampleData)
         {
             bool loaded = await SampleDataSeeder.LoadAsync(db, userRepository, vehicleRepository);
@@ -33,12 +34,12 @@ public class TcpServer
                 : "Carga de datos de prueba omitida: la base ya contiene datos.");
         }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
-        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
+        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage, catalogNotifier);
 
         IReservationRepository reservationRepository = new ReservationRepository(db, outboxRepository);
         var receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
         var reservationService = new ReservationService(vehicleRepository, reservationRepository,
-            ServerConfig.ReservationConfirmationSeconds, receiptService);
+            ServerConfig.ReservationConfirmationSeconds, receiptService, catalogNotifier);
 
         IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
