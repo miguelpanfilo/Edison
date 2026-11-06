@@ -1,4 +1,6 @@
+using Edison.Common.Events;
 using Edison.Common.Models;
+using Edison.Server.Events;
 using Edison.Server.Persistence.Interfaces;
 using MySqlConnector;
 
@@ -7,10 +9,12 @@ namespace Edison.Server.Persistence;
 public class ReservationRepository : IReservationRepository
 {
     private readonly DatabaseConnection _db;
+    private readonly IOutboxRepository _outbox;
 
-    public ReservationRepository(DatabaseConnection db)
+    public ReservationRepository(DatabaseConnection db, IOutboxRepository outbox)
     {
         _db = db;
+        _outbox = outbox;
     }
 
     public async Task AddAsync(ReservationDto reservation)
@@ -58,36 +62,63 @@ public class ReservationRepository : IReservationRepository
             throw new ArgumentOutOfRangeException(nameof(state));
 
         await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlTransaction tx = await conn.BeginTransactionAsync();
+        (ReservationDto? reservation, long version) = await ReadForUpdateAsync(conn, tx, id);
+        if (reservation is null || reservation.State != ReservationState.Pending)
+            return false;
+
         await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText =
-            "UPDATE Reservas SET State = @state, LastUpdateDate = @lastUpdate " +
+            "UPDATE Reservas SET State = @state, LastUpdateDate = @lastUpdate, Version = Version + 1 " +
             "WHERE Id = @id AND State = @pending";
         cmd.Parameters.AddWithValue("@id", id.ToString());
         cmd.Parameters.AddWithValue("@state", (int)state);
         cmd.Parameters.AddWithValue("@lastUpdate", resolvedAt);
         cmd.Parameters.AddWithValue("@pending", (int)ReservationState.Pending);
-        return await cmd.ExecuteNonQueryAsync() == 1;
+        if (await cmd.ExecuteNonQueryAsync() != 1)
+            return false;
+
+        if (state == ReservationState.Confirmed)
+        {
+            reservation.State = state;
+            reservation.LastUpdateDate = resolvedAt;
+            await _outbox.AddAsync(conn, tx, EventExchanges.Reservations,
+                EventFactory.Reservation(EventTypes.ReservationConfirmed, reservation, ReservationState.Pending, version + 1));
+        }
+        await tx.CommitAsync();
+        return true;
     }
 
     public async Task<(bool Cancelled, string? VehicleModelName)> TryCancelAsync(Guid id, string username)
     {
         await using MySqlConnection conn = await _db.OpenAsync();
-        ReservationDto? reservation = await ReadByIdAsync(conn, id);
+        await using MySqlTransaction tx = await conn.BeginTransactionAsync();
+        (ReservationDto? reservation, long version) = await ReadForUpdateAsync(conn, tx, id);
         if (reservation is null ||
             !string.Equals(reservation.RequestingUsername, username, StringComparison.OrdinalIgnoreCase) ||
             reservation.State is not (ReservationState.Pending or ReservationState.Confirmed))
             return (false, null);
 
+        ReservationState previousState = reservation.State;
+        DateTime now = DateTime.Now;
         await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText =
-            "UPDATE Reservas SET State = @cancelled, LastUpdateDate = @now " +
+            "UPDATE Reservas SET State = @cancelled, LastUpdateDate = @now, Version = Version + 1 " +
             "WHERE Id = @id AND State IN (0, 1)";
         cmd.Parameters.AddWithValue("@id", id.ToString());
         cmd.Parameters.AddWithValue("@cancelled", (int)ReservationState.Cancelled);
-        cmd.Parameters.AddWithValue("@now", DateTime.Now);
-        int rows = await cmd.ExecuteNonQueryAsync();
+        cmd.Parameters.AddWithValue("@now", now);
+        if (await cmd.ExecuteNonQueryAsync() != 1)
+            return (false, null);
 
-        return rows == 1 ? (true, reservation.VehicleModelName) : (false, null);
+        reservation.State = ReservationState.Cancelled;
+        reservation.LastUpdateDate = now;
+        await _outbox.AddAsync(conn, tx, EventExchanges.Reservations,
+            EventFactory.Reservation(EventTypes.ReservationCancelled, reservation, previousState, version + 1));
+        await tx.CommitAsync();
+        return (true, reservation.VehicleModelName);
     }
 
     private static async Task<ReservationDto?> ReadByIdAsync(MySqlConnection conn, Guid id)
@@ -99,6 +130,19 @@ public class ReservationRepository : IReservationRepository
         cmd.Parameters.AddWithValue("@id", id.ToString());
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync() ? MapRow(reader) : null;
+    }
+
+    private static async Task<(ReservationDto? Reservation, long Version)> ReadForUpdateAsync(MySqlConnection conn,
+        MySqlTransaction tx, Guid id)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate, ReservedPrice, Version " +
+            "FROM Reservas WHERE Id = @id FOR UPDATE";
+        cmd.Parameters.AddWithValue("@id", id.ToString());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? (MapRow(reader), reader.GetInt64("Version")) : (null, 0);
     }
 
     private static ReservationDto MapRow(MySqlDataReader reader)
