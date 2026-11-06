@@ -1,0 +1,28 @@
+{
+  "users": [
+    { "name": "edison", "password_hash": "qin6YSQ7uEjWjXIg3i8etD0QUfhCC9tV5hlB2BzLJHuX64Us", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": ["administrator"] }
+  ],
+  "vhosts": [
+    { "name": "/" }
+  ],
+  "permissions": [
+    { "user": "edison", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*" }
+  ],
+  "exchanges": [
+    { "name": "ventas", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "reservas", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "vehiculos", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    { "name": "estadisticas.ventas", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "comprobantes.ventas", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "estadisticas.reservas", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "estadisticas.vehiculos", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
+  ],
+  "bindings": [
+    { "source": "ventas", "vhost": "/", "destination": "estadisticas.ventas", "destination_type": "queue", "routing_key": "", "arguments": {} },
+    { "source": "ventas", "vhost": "/", "destination": "comprobantes.ventas", "destination_type": "queue", "routing_key": "", "arguments": {} },
+    { "source": "reservas", "vhost": "/", "destination": "estadisticas.reservas", "destination_type": "queue", "routing_key": "", "arguments": {} },
+    { "source": "vehiculos", "vhost": "/", "destination": "estadisticas.vehiculos", "destination_type": "queue", "routing_key": "", "arguments": {} }
+  ]
+}
