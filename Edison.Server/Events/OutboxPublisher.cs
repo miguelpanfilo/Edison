@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using Edison.Server.Persistence;
 using Edison.Server.Persistence.Interfaces;
@@ -49,7 +50,7 @@ public class OutboxPublisher
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Publicador de eventos sin conexión: {ex.Message.TrimEnd('.')}. Reintento en {RetryDelay.TotalSeconds} s.");
+                Console.WriteLine($"Publicador de eventos sin conexión a RabbitMQ: {ex.Message.TrimEnd('.')}. Reintento en {RetryDelay.TotalSeconds} s.");
                 if (!await WaitAsync(RetryDelay, cancellationToken))
                     break;
             }
@@ -64,24 +65,33 @@ public class OutboxPublisher
         {
             while (true)
             {
-                IReadOnlyList<OutboxMessage> pending = await _outbox.GetPendingAsync(BatchSize);
-                bool failed = false;
-                foreach (OutboxMessage message in pending)
+                try
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (channel.IsClosed)
+                    IReadOnlyList<OutboxMessage> pending = await _outbox.GetPendingAsync(BatchSize);
+                    bool failed = false;
+                    foreach (OutboxMessage message in pending)
                     {
-                        await channel.DisposeAsync();
-                        channel = await connection.CreateChannelAsync(ConfirmedChannel, cancellationToken);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (channel.IsClosed)
+                        {
+                            await channel.DisposeAsync();
+                            channel = await connection.CreateChannelAsync(ConfirmedChannel, cancellationToken);
+                        }
+                        if (!await TryPublishAsync(connection, channel, message, cancellationToken))
+                            failed = true;
                     }
-                    if (!await TryPublishAsync(connection, channel, message, cancellationToken))
-                        failed = true;
-                }
 
-                if (failed)
+                    if (failed)
+                        await Task.Delay(RetryDelay, cancellationToken);
+                    else if (pending.Count < BatchSize)
+                        await Task.Delay(IdleDelay, cancellationToken);
+                }
+                catch (DbException ex)
+                {
+                    // The database is down, not the broker: keep the RabbitMQ connection and retry.
+                    Console.WriteLine($"Publicador de eventos sin acceso a la base: {ex.Message.TrimEnd('.')}. Reintento en {RetryDelay.TotalSeconds} s.");
                     await Task.Delay(RetryDelay, cancellationToken);
-                else if (pending.Count < BatchSize)
-                    await Task.Delay(IdleDelay, cancellationToken);
+                }
             }
         }
         finally
