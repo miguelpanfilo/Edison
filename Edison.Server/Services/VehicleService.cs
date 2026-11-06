@@ -64,6 +64,7 @@ public class VehicleService : IVehicleService
         {
             previous = v.ImagePath;
             v.ImagePath = imagePath;
+            return true;
         });
         return (updated ? StatusCode.Ok : StatusCode.NotFound, previous);
     }
@@ -76,26 +77,27 @@ public class VehicleService : IVehicleService
             if (v.CreatorUsername != requestingUsername)
             {
                 status = StatusCode.OperationNotAllowed;
-                return;
+                return false;
             }
 
             if (v.Stock - v.ReservedUnits <= 0)
             {
                 status = StatusCode.NoStock;
-                return;
+                return false;
             }
 
             if (newData.Stock <= v.ReservedUnits)
             {
                 status = StatusCode.InvalidData;
-                return;
+                return false;
             }
 
             v.Description = newData.Description;
             v.Price = newData.Price;
             v.PromisedDeliveryDate = newData.PromisedDeliveryDate;
             v.Stock = newData.Stock;
-        }, validateStock: true);
+            return true;
+        }, validateStock: true, publishEvent: true);
 
         if (status != StatusCode.Ok)
             return status;

@@ -23,7 +23,8 @@ public class TcpServer
         UserRepository userRepository = new UserRepository(db);
         IAuthService authService = new AuthService(userRepository);
 
-        VehicleRepository vehicleRepository = new VehicleRepository(db);
+        IOutboxRepository outboxRepository = new OutboxRepository(db);
+        VehicleRepository vehicleRepository = new VehicleRepository(db, outboxRepository);
         if (loadSampleData)
         {
             bool loaded = await SampleDataSeeder.LoadAsync(db, userRepository, vehicleRepository);
@@ -42,7 +43,6 @@ public class TcpServer
         IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
 
-        IOutboxRepository outboxRepository = new OutboxRepository(db);
         var outboxPublisher = new OutboxPublisher(outboxRepository, ServerConfig.RabbitHost, ServerConfig.RabbitPort,
             ServerConfig.RabbitUser, ServerConfig.RabbitPassword);
 
