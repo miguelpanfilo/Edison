@@ -19,59 +19,49 @@ public class SaleRepository : ISaleRepository
     {
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlTransaction tx = await conn.BeginTransactionAsync();
-        try
+
+        ReservationDto? reservation = await ReadReservationForUpdateAsync(conn, tx, reservationId);
+
+        if (reservation == null)
+            return (StatusCode.NotFound, null);
+
+        if (reservation.State != ReservationState.Confirmed)
+            return (StatusCode.OperationNotAllowed, null);
+
+        if (reservation.ReservedPrice == null)
+            return (StatusCode.OperationNotAllowed, null);
+
+        if (reservation.ReservedPrice != amount)
+            return (StatusCode.Conflict, null);
+
+        SaleDto? existing = await ReadSaleByReservationAsync(conn, tx, reservationId);
+        if (existing != null)
+            return existing.PaymentId == paymentId
+                ? (StatusCode.Ok, existing)
+                : (StatusCode.Conflict, null);
+
+        string vehicleDescription = await ReadVehicleDescriptionAsync(conn, tx, reservation.VehicleModelName);
+
+        var sale = new SaleDto
         {
-            ReservationDto? reservation = await ReadReservationForUpdateAsync(conn, tx, reservationId);
+            Id = Guid.NewGuid(),
+            PaymentId = paymentId,
+            ReservationId = reservationId,
+            VehicleModelName = reservation.VehicleModelName,
+            VehicleDescription = vehicleDescription,
+            BuyerUsername = reservation.RequestingUsername,
+            Amount = amount,
+            SoldAt = soldAt
+        };
 
-            if (reservation == null)
-                return (StatusCode.NotFound, null);
+        await InsertSaleAsync(conn, tx, sale);
 
-            if (reservation.State != ReservationState.Confirmed)
-                return (StatusCode.OperationNotAllowed, null);
+        int rows = await UpdateReservationStateAsync(conn, tx, reservationId, soldAt);
+        if (rows != 1)
+            return (StatusCode.OperationNotAllowed, null);
 
-            if (reservation.ReservedPrice == null)
-                return (StatusCode.OperationNotAllowed, null);
-
-            if (reservation.ReservedPrice != amount)
-                return (StatusCode.Conflict, null);
-
-            SaleDto? existing = await ReadSaleByReservationAsync(conn, tx, reservationId);
-            if (existing != null)
-                return existing.PaymentId == paymentId
-                    ? (StatusCode.Ok, existing)
-                    : (StatusCode.Conflict, null);
-
-            string vehicleDescription = await ReadVehicleDescriptionAsync(conn, tx, reservation.VehicleModelName);
-
-            var sale = new SaleDto
-            {
-                Id = Guid.NewGuid(),
-                PaymentId = paymentId,
-                ReservationId = reservationId,
-                VehicleModelName = reservation.VehicleModelName,
-                VehicleDescription = vehicleDescription,
-                BuyerUsername = reservation.RequestingUsername,
-                Amount = amount,
-                SoldAt = soldAt
-            };
-
-            await InsertSaleAsync(conn, tx, sale);
-
-            int rows = await UpdateReservationStateAsync(conn, tx, reservationId, soldAt);
-            if (rows != 1)
-            {
-                await tx.RollbackAsync();
-                return (StatusCode.OperationNotAllowed, null);
-            }
-
-            await tx.CommitAsync();
-            return (StatusCode.Ok, sale);
-        }
-        catch
-        {
-            await tx.RollbackAsync();
-            throw;
-        }
+        await tx.CommitAsync();
+        return (StatusCode.Ok, sale);
     }
 
     private static async Task<ReservationDto?> ReadReservationForUpdateAsync(
