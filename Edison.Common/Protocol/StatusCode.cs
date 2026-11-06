@@ -11,5 +11,6 @@ public enum StatusCode
     OperationNotAllowed  = 6,
     InvalidData          = 7,
     VehicleAlreadyExists = 8,
+    Conflict             = 9,
     InternalError        = 99
 }
