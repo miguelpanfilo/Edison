@@ -25,6 +25,12 @@ public class SaleRepository : ISaleRepository
         if (reservation == null)
             return (StatusCode.NotFound, null);
 
+        SaleDto? existing = await ReadSaleByReservationAsync(conn, tx, reservationId);
+        if (existing != null)
+            return existing.PaymentId == paymentId && existing.Amount == amount
+                ? (StatusCode.Ok, existing)
+                : (StatusCode.Conflict, null);
+
         if (reservation.State != ReservationState.Confirmed)
             return (StatusCode.OperationNotAllowed, null);
 
@@ -33,12 +39,6 @@ public class SaleRepository : ISaleRepository
 
         if (reservation.ReservedPrice != amount)
             return (StatusCode.Conflict, null);
-
-        SaleDto? existing = await ReadSaleByReservationAsync(conn, tx, reservationId);
-        if (existing != null)
-            return existing.PaymentId == paymentId
-                ? (StatusCode.Ok, existing)
-                : (StatusCode.Conflict, null);
 
         string vehicleDescription = await ReadVehicleDescriptionAsync(conn, tx, reservation.VehicleModelName);
 
@@ -54,7 +54,14 @@ public class SaleRepository : ISaleRepository
             SoldAt = soldAt
         };
 
-        await InsertSaleAsync(conn, tx, sale);
+        try
+        {
+            await InsertSaleAsync(conn, tx, sale);
+        }
+        catch (MySqlException ex) when (ex.Number == 1062)
+        {
+            return (StatusCode.Conflict, null);
+        }
 
         int rows = await UpdateReservationStateAsync(conn, tx, reservationId, soldAt);
         if (rows != 1)

@@ -16,5 +16,10 @@ public class SaleService : ISaleService
 
     public Task<(StatusCode Status, SaleDto? Sale)> RegisterAsync(
         Guid paymentId, Guid reservationId, int amount, DateTime soldAt)
-        => _saleRepository.TryRegisterAsync(paymentId, reservationId, amount, soldAt);
+    {
+        if (paymentId == Guid.Empty || reservationId == Guid.Empty || amount <= 0)
+            return Task.FromResult((StatusCode.InvalidData, (SaleDto?)null));
+
+        return _saleRepository.TryRegisterAsync(paymentId, reservationId, amount, soldAt);
+    }
 }
