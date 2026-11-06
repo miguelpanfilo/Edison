@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS Vehiculos (
     ReservedUnits INT NOT NULL DEFAULT 0,
     ImagePath VARCHAR(500) NULL,
     CreatorUsername VARCHAR(100) NOT NULL,
-    IsActive BOOLEAN NOT NULL DEFAULT TRUE
+    IsActive BOOLEAN NOT NULL DEFAULT TRUE,
+    Version BIGINT NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS Reservas (
@@ -22,7 +23,8 @@ CREATE TABLE IF NOT EXISTS Reservas (
     CreationDate DATETIME NOT NULL,
     State INT NOT NULL,
     LastUpdateDate DATETIME NOT NULL,
-    ReservedPrice INT NULL
+    ReservedPrice INT NULL,
+    Version BIGINT NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS Historial (
