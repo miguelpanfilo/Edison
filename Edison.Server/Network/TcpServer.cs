@@ -38,6 +38,9 @@ public class TcpServer
         var reservationService = new ReservationService(vehicleRepository, reservationRepository,
             ServerConfig.ReservationConfirmationSeconds, receiptService);
 
+        ISaleRepository saleRepository = new SaleRepository(db);
+        ISaleService saleService = new SaleService(saleRepository);
+
         IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
 
