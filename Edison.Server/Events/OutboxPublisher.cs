@@ -12,6 +12,7 @@ public class OutboxPublisher
     private const int BatchSize = 50;
     private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan PublishTimeout = TimeSpan.FromSeconds(10);
 
     // Tracking makes BasicPublishAsync wait for the broker's ack and fail on nack or basic.return.
     private static readonly CreateChannelOptions ConfirmedChannel =
@@ -106,10 +107,18 @@ public class OutboxPublisher
             ContentType = "application/json"
         };
 
+        using var publishTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        publishTimeout.CancelAfter(PublishTimeout);
         try
         {
             await channel.BasicPublishAsync(message.Exchange, string.Empty, mandatory: true, properties,
-                Encoding.UTF8.GetBytes(message.Payload), cancellationToken);
+                Encoding.UTF8.GetBytes(message.Payload), publishTimeout.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The broker keeps the connection but does not confirm: the event stays pending and the connection is rebuilt.
+            await RecordFailureAsync(message, $"El broker no confirmó en {PublishTimeout.TotalSeconds} s.");
+            throw new TimeoutException("RabbitMQ no confirma las publicaciones.");
         }
         catch (PublishException ex)
         {
