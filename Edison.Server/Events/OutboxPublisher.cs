@@ -116,7 +116,6 @@ public class OutboxPublisher
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // The broker keeps the connection but does not confirm: the event stays pending and the connection is rebuilt.
             await RecordFailureAsync(message, $"El broker no confirmó en {PublishTimeout.TotalSeconds} s.");
             throw new TimeoutException("RabbitMQ no confirma las publicaciones.");
         }
