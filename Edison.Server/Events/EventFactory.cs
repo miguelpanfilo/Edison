@@ -36,6 +36,23 @@ public static class EventFactory
         });
     }
 
+    public static EventMessage<SaleEventPayload> Sale(SaleDto sale, long reservationVersion)
+    {
+        return Create(EventTypes.SaleRegistered, 1, new SaleEventPayload
+        {
+            SaleId = sale.Id,
+            PaymentId = sale.PaymentId,
+            ReservationId = sale.ReservationId,
+            ReservationVersion = reservationVersion,
+            ReservationState = ReservationState.Sold,
+            VehicleModelName = sale.VehicleModelName,
+            VehicleDescription = sale.VehicleDescription,
+            BuyerUsername = sale.BuyerUsername,
+            Amount = sale.Amount,
+            SoldAt = sale.SoldAt
+        });
+    }
+
     private static EventMessage<TPayload> Create<TPayload>(string eventType, long version, TPayload payload)
     {
         return new EventMessage<TPayload>
