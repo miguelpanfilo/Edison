@@ -33,7 +33,11 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls($"http://0.0.0.0:{ServerConfig.RestPort}");
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(opts => opts.TokenValidationParameters = jwtService.ValidationParameters());
+    .AddJwtBearer(opts =>
+    {
+        opts.MapInboundClaims = false;
+        opts.TokenValidationParameters = jwtService.ValidationParameters();
+    });
 builder.Services.AddAuthorization();
 
 WebApplication app = builder.Build();
