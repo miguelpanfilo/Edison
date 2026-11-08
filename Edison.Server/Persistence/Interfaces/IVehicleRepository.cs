@@ -8,7 +8,8 @@ public interface IVehicleRepository
 
     Task<bool> TryReactivateAsync(VehicleDto vehicle);
 
-    Task<bool> TryUpdateAsync(string modelName, Action<VehicleDto> update, bool validateStock = false);
+    Task<bool> TryUpdateAsync(string modelName, Func<VehicleDto, bool> update, bool validateStock = false,
+        bool publishEvent = false);
 
     Task<(bool Removed, VehicleDto? Vehicle)> TryRemoveAsync(string modelName, Func<VehicleDto, bool> predicate);
 

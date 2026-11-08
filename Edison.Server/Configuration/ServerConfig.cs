@@ -15,6 +15,10 @@ public static class ServerConfig
     public static readonly string JwtIssuer;
     public static readonly string JwtAudience;
     public static readonly int JwtDurationMinutes;
+    public static readonly string RabbitHost;
+    public static readonly int RabbitPort;
+    public static readonly string RabbitUser;
+    public static readonly string RabbitPassword;
 
     static ServerConfig()
     {
@@ -34,6 +38,10 @@ public static class ServerConfig
             Console.Error.WriteLine("Error: EDISON_JWT_CLAVE debe tener al menos 32 caracteres.");
             Environment.Exit(1);
         }
+        RabbitHost = ReadString("RABBITMQ_HOST", "localhost");
+        RabbitPort = ReadInt("RABBITMQ_PORT", 5672);
+        RabbitUser = ReadRequired("RABBITMQ_USER");
+        RabbitPassword = ReadRequired("RABBITMQ_PASSWORD");
     }
 
     private static string BuildDbConnectionString()

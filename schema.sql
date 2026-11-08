@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS Vehiculos (
     ReservedUnits INT NOT NULL DEFAULT 0,
     ImagePath VARCHAR(500) NULL,
     CreatorUsername VARCHAR(100) NOT NULL,
-    IsActive BOOLEAN NOT NULL DEFAULT TRUE
+    IsActive BOOLEAN NOT NULL DEFAULT TRUE,
+    Version BIGINT NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS Reservas (
@@ -22,7 +23,8 @@ CREATE TABLE IF NOT EXISTS Reservas (
     CreationDate DATETIME NOT NULL,
     State INT NOT NULL,
     LastUpdateDate DATETIME NOT NULL,
-    ReservedPrice INT NULL
+    ReservedPrice INT NULL,
+    Version BIGINT NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS Ventas (
@@ -44,6 +46,21 @@ CREATE TABLE IF NOT EXISTS Historial (
     ActivityType VARCHAR(100) NOT NULL,
     Timestamp DATETIME NOT NULL,
     Detail VARCHAR(500) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS Outbox (
+    Id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    EventId CHAR(36) NOT NULL UNIQUE,
+    Exchange VARCHAR(100) NOT NULL,
+    EventType VARCHAR(100) NOT NULL,
+    Payload LONGTEXT NOT NULL,
+    State TINYINT NOT NULL DEFAULT 0,
+    CreatedAt DATETIME(6) NOT NULL,
+    SentAt DATETIME(6) NULL,
+    Attempts INT NOT NULL DEFAULT 0,
+    LastError VARCHAR(500) NULL,
+    NextAttemptAt DATETIME(6) NULL,
+    INDEX IX_Outbox_Pendientes (State, Id)
 );
 
 DELIMITER $$

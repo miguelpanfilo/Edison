@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Edison.Server.Configuration;
+using Edison.Server.Events;
 using Edison.Server.Persistence;
 using Edison.Server.Services;
 using Edison.Server.Services.Interfaces;
@@ -22,7 +23,9 @@ public class TcpServer
         UserRepository userRepository = new UserRepository(db);
         IAuthService authService = new AuthService(userRepository);
 
-        VehicleRepository vehicleRepository = new VehicleRepository(db);
+        IOutboxRepository outboxRepository = new OutboxRepository(db);
+        VehicleRepository vehicleRepository = new VehicleRepository(db, outboxRepository);
+        var catalogNotifier = new CatalogChangeNotifier(vehicleRepository);
         if (loadSampleData)
         {
             bool loaded = await SampleDataSeeder.LoadAsync(db, userRepository, vehicleRepository);
@@ -31,18 +34,21 @@ public class TcpServer
                 : "Carga de datos de prueba omitida: la base ya contiene datos.");
         }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
-        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
+        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage, catalogNotifier);
 
-        IReservationRepository reservationRepository = new ReservationRepository(db);
+        IReservationRepository reservationRepository = new ReservationRepository(db, outboxRepository);
         var receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
         var reservationService = new ReservationService(vehicleRepository, reservationRepository,
-            ServerConfig.ReservationConfirmationSeconds, receiptService);
+            ServerConfig.ReservationConfirmationSeconds, receiptService, catalogNotifier);
 
         ISaleRepository saleRepository = new SaleRepository(db);
         ISaleService saleService = new SaleService(saleRepository);
 
         IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
+
+        var outboxPublisher = new OutboxPublisher(outboxRepository, ServerConfig.RabbitHost, ServerConfig.RabbitPort,
+            ServerConfig.RabbitUser, ServerConfig.RabbitPassword);
 
         using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         IPEndPoint endpoint = new IPEndPoint(IPAddress.Any, port);
@@ -52,6 +58,7 @@ public class TcpServer
         Console.WriteLine($"Servidor escuchando en puerto {port}. Imágenes en '{Path.GetFullPath(imagesFolder)}'.");
 
         var sessions = new List<Task>();
+        Task publisherTask = outboxPublisher.RunAsync(sessionToken);
         try
         {
             while (true)
@@ -78,6 +85,7 @@ public class TcpServer
             finally
             {
                 await reservationService.StopAsync();
+                await publisherTask;
             }
         }
     }
