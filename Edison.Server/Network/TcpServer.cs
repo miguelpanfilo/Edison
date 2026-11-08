@@ -23,7 +23,9 @@ public class TcpServer
         UserRepository userRepository = new UserRepository(db);
         IAuthService authService = new AuthService(userRepository);
 
-        VehicleRepository vehicleRepository = new VehicleRepository(db);
+        IOutboxRepository outboxRepository = new OutboxRepository(db);
+        VehicleRepository vehicleRepository = new VehicleRepository(db, outboxRepository);
+        var catalogNotifier = new CatalogChangeNotifier(vehicleRepository);
         if (loadSampleData)
         {
             bool loaded = await SampleDataSeeder.LoadAsync(db, userRepository, vehicleRepository);
@@ -32,12 +34,12 @@ public class TcpServer
                 : "Carga de datos de prueba omitida: la base ya contiene datos.");
         }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
-        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage);
+        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage, catalogNotifier);
 
-        IReservationRepository reservationRepository = new ReservationRepository(db);
+        IReservationRepository reservationRepository = new ReservationRepository(db, outboxRepository);
         var receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
         var reservationService = new ReservationService(vehicleRepository, reservationRepository,
-            ServerConfig.ReservationConfirmationSeconds, receiptService);
+            ServerConfig.ReservationConfirmationSeconds, receiptService, catalogNotifier);
 
         ISaleRepository saleRepository = new SaleRepository(db);
         ISaleService saleService = new SaleService(saleRepository);
@@ -45,7 +47,6 @@ public class TcpServer
         IActivityRepository activityRepository = new ActivityRepository(db);
         IHistoryService historyService = new HistoryService(activityRepository);
 
-        IOutboxRepository outboxRepository = new OutboxRepository(db);
         var outboxPublisher = new OutboxPublisher(outboxRepository, ServerConfig.RabbitHost, ServerConfig.RabbitPort,
             ServerConfig.RabbitUser, ServerConfig.RabbitPassword);
 
