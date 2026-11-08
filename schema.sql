@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS Vehiculos (
     Stock INT NOT NULL,
     ReservedUnits INT NOT NULL DEFAULT 0,
     ImagePath VARCHAR(500) NULL,
-    CreatorUsername VARCHAR(100) NOT NULL
+    CreatorUsername VARCHAR(100) NOT NULL,
+    IsActive BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS Reservas (
@@ -20,7 +21,21 @@ CREATE TABLE IF NOT EXISTS Reservas (
     RequestingUsername VARCHAR(100) NOT NULL,
     CreationDate DATETIME NOT NULL,
     State INT NOT NULL,
-    LastUpdateDate DATETIME NOT NULL
+    LastUpdateDate DATETIME NOT NULL,
+    ReservedPrice INT NULL
+);
+
+CREATE TABLE IF NOT EXISTS Ventas (
+    Id CHAR(36) PRIMARY KEY,
+    PaymentId CHAR(36) NOT NULL,
+    ReservationId CHAR(36) NOT NULL,
+    VehicleModelName VARCHAR(100) NOT NULL,
+    VehicleDescription TEXT NOT NULL,
+    BuyerUsername VARCHAR(100) NOT NULL,
+    Amount INT NOT NULL,
+    SoldAt DATETIME NOT NULL,
+    UNIQUE KEY uq_ventas_reservation (ReservationId),
+    UNIQUE KEY uq_ventas_payment (PaymentId)
 );
 
 CREATE TABLE IF NOT EXISTS Historial (
@@ -39,6 +54,8 @@ CREATE TRIGGER trg_reserva_insert
 BEFORE INSERT ON Reservas
 FOR EACH ROW
 BEGIN
+    DECLARE currentPrice INT;
+
     UPDATE Vehiculos
     SET ReservedUnits = ReservedUnits + 1
     WHERE ModelName = NEW.VehicleModelName
@@ -48,9 +65,30 @@ BEGIN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'NoStock', MYSQL_ERRNO = 45001;
     END IF;
+
+    SELECT Price INTO currentPrice
+    FROM Vehiculos WHERE ModelName = NEW.VehicleModelName FOR UPDATE;
+    SET NEW.ReservedPrice = currentPrice;
 END$$
 
 DROP TRIGGER IF EXISTS trg_reserva_update$$
+
+DROP TRIGGER IF EXISTS trg_reserva_active$$
+
+CREATE TRIGGER trg_reserva_active
+BEFORE INSERT ON Reservas
+FOR EACH ROW PRECEDES trg_reserva_insert
+BEGIN
+    DECLARE activeModel BOOLEAN DEFAULT FALSE;
+
+    SELECT IsActive INTO activeModel
+    FROM Vehiculos WHERE ModelName = NEW.VehicleModelName FOR UPDATE;
+
+    IF NOT activeModel THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'VehicleNotActive', MYSQL_ERRNO = 45002;
+    END IF;
+END$$
 
 CREATE TRIGGER trg_reserva_update
 AFTER UPDATE ON Reservas

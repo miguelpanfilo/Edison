@@ -346,6 +346,9 @@ public class VehicleMenu
             case StatusCode.VehicleAlreadyExists:
                 Console.WriteLine($"Error: ya existe un modelo llamado '{name}' (código {(int)status:D2}).");
                 break;
+            case StatusCode.OperationNotAllowed:
+                Console.WriteLine($"Error: el nombre '{name}' pertenece a un modelo dado de baja por otro usuario (código {(int)status:D2}).");
+                break;
             case StatusCode.NotAuthenticated:
                 Console.WriteLine("Error: debe iniciar sesión para dar de alta un modelo.");
                 break;
