@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Edison.Server.Configuration;
 using Edison.Server.Events;
+using Edison.Server.Grpc;
 using Edison.Server.Network;
 using Edison.Server.Persistence;
 using Edison.Server.Persistence.Interfaces;
@@ -11,6 +12,7 @@ using Edison.Server.Services.Interfaces;
 using Edison.Server.Storage;
 using Edison.Server.Storage.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using MySqlConnector;
 
 Console.WriteLine("Verificando conexión a base de datos...");
@@ -31,6 +33,8 @@ catch (Exception ex)
 JwtService jwtService = new JwtService();
 DatabaseConnection restDb = new DatabaseConnection(ServerConfig.DbConnectionString);
 IAuthService authService = new AuthService(new UserRepository(restDb));
+DatabaseConnection grpcDb = new DatabaseConnection(ServerConfig.DbConnectionString);
+IAuthorizationRepository authorizationRepo = new AuthorizationRepository(grpcDb);
 
 IOutboxRepository outboxRepo = new OutboxRepository(restDb);
 IVehicleRepository vehicleRepo = new VehicleRepository(restDb, outboxRepo);
@@ -43,7 +47,11 @@ ReceiptService receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
 IReservationService reservationService = new ReservationService(vehicleRepo, reservationRepo, ServerConfig.ReservationConfirmationSeconds, receiptService, catalogNotifier);
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls($"http://0.0.0.0:{ServerConfig.RestPort}");
+builder.WebHost.ConfigureKestrel(opts =>
+{
+    opts.ListenAnyIP(ServerConfig.RestPort);
+    opts.ListenAnyIP(ServerConfig.GrpcPort, listen => listen.Protocols = HttpProtocols.Http2);
+});
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opts =>
@@ -62,10 +70,13 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddSingleton<IAuthorizationRepository>(authorizationRepo);
+builder.Services.AddGrpc();
 
 WebApplication app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapGrpcService<PaymentsGrpcService>();
 
 app.MapPost("/auth/login", async (LoginRequest req) =>
 {
@@ -135,6 +146,7 @@ _ = Task.Run(async () =>
 });
 
 Console.WriteLine($"REST escuchando en http://0.0.0.0:{ServerConfig.RestPort}.");
+Console.WriteLine($"gRPC escuchando en http://0.0.0.0:{ServerConfig.GrpcPort}.");
 await app.RunAsync();
 await tcpTask;
 Console.WriteLine("Servidor cerrado.");
