@@ -6,6 +6,7 @@ public static class ServerConfig
 {
     public static readonly int Port;
     public static readonly int RestPort;
+    public static readonly int GrpcPort;
     public static readonly string ImagesFolder;
     public static readonly string ReceiptsFolder;
     public static readonly int ReservationConfirmationSeconds;
@@ -24,6 +25,7 @@ public static class ServerConfig
     {
         Port = ReadInt("EDISON_PUERTO", 5000);
         RestPort = ReadInt("EDISON_PUERTO_REST", 5001);
+        GrpcPort = ReadInt("EDISON_PUERTO_GRPC", 5002);
         ImagesFolder = ReadString("EDISON_CARPETA_IMAGENES", "Imagenes");
         ReceiptsFolder = ReadString("EDISON_CARPETA_COMPROBANTES", "Comprobantes");
         ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);

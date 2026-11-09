@@ -54,6 +54,7 @@ La configuración se realiza mediante variables de entorno. Si falta una variabl
 |---|---|---|
 | `EDISON_PUERTO` | Puerto TCP en el que escucha el servidor | `5000` |
 | `EDISON_PUERTO_REST` | Puerto HTTP de la API REST | `5001` |
+| `EDISON_PUERTO_GRPC` | Puerto gRPC del servidor de pagos | `5002` |
 | `EDISON_CARPETA_IMAGENES` | Carpeta donde se almacenan las imágenes de los modelos | `Imagenes` |
 | `EDISON_CARPETA_COMPROBANTES` | Carpeta donde se guardan los comprobantes de reservas confirmadas | `Comprobantes` |
 | `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS` | Segundos antes de confirmar o rechazar una reserva pendiente | `10` |
@@ -106,6 +107,7 @@ Para ejecutar el servidor desde el IDE, definí las variables en `Edison.Server/
         "RABBITMQ_USER": "edison",
         "RABBITMQ_PASSWORD": "edison_dev",
         "EDISON_PUERTO_REST": "5001",
+        "EDISON_PUERTO_GRPC": "5002",
         "EDISON_JWT_CLAVE": "edison-clave-desarrollo-32bytes!!",
         "EDISON_JWT_EMISOR": "edison-principal",
         "EDISON_JWT_DESTINATARIO": "edison-servicios",
@@ -325,7 +327,7 @@ docker compose down -v
 |---|---|---|
 | `mysql` | `server.env.variables` (+ `server.env`) | `3307` |
 | `rabbitmq` | — (ver [RabbitMQ](#rabbitmq)) | `5672`, `15672` |
-| `server` | `server.env.variables` (+ `server.env`) | `5000` (TCP), `5001` (REST) |
+| `server` | `server.env.variables` (+ `server.env`) | `5000` (TCP), `5001` (REST), `5002` (gRPC) |
 | `client` | `client.env.variables` (+ `client.env`) | — |
 
 ### Configuración local y datos de prueba
@@ -531,5 +533,5 @@ docker build -t edison-client -f Edison.Client/Dockerfile .
 Para ejecutar el servidor sin Docker Compose, MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
 
 ```powershell
-docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 -p 5001:5001 edison-server
+docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 -p 5001:5001 -p 5002:5002 edison-server
 ```
