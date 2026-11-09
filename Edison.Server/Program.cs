@@ -2,10 +2,14 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Edison.Server.Configuration;
+using Edison.Server.Events;
 using Edison.Server.Network;
 using Edison.Server.Persistence;
+using Edison.Server.Persistence.Interfaces;
 using Edison.Server.Services;
 using Edison.Server.Services.Interfaces;
+using Edison.Server.Storage;
+using Edison.Server.Storage.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using MySqlConnector;
 
@@ -27,6 +31,16 @@ catch (Exception ex)
 JwtService jwtService = new JwtService();
 DatabaseConnection restDb = new DatabaseConnection(ServerConfig.DbConnectionString);
 IAuthService authService = new AuthService(new UserRepository(restDb));
+
+IOutboxRepository outboxRepo = new OutboxRepository(restDb);
+IVehicleRepository vehicleRepo = new VehicleRepository(restDb, outboxRepo);
+IImageStorage imageStorage = new ImageStorage(ServerConfig.ImagesFolder);
+CatalogChangeNotifier catalogNotifier = new CatalogChangeNotifier(vehicleRepo);
+IVehicleService vehicleService = new VehicleService(vehicleRepo, imageStorage, catalogNotifier);
+
+IReservationRepository reservationRepo = new ReservationRepository(restDb, outboxRepo);
+ReceiptService receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
+IReservationService reservationService = new ReservationService(vehicleRepo, reservationRepo, ServerConfig.ReservationConfirmationSeconds, receiptService, catalogNotifier);
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls($"http://0.0.0.0:{ServerConfig.RestPort}");
