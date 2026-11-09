@@ -21,3 +21,14 @@ message InitiatePaymentResponse {
     int32 amount = 3;
     string message = 4;
 }
+
+message ReleaseAttemptRequest {
+    string reservation_id = 1;
+    string attempt_id = 2;
+}
+
+message ReleaseAttemptResponse {
+    bool released = 1;
+    string code = 2;
+    string message = 3;
+}

@@ -4,6 +4,7 @@ public interface IAuthorizationRepository
 {
     Task<AuthorizationResult> AuthorizeAsync(Guid attemptId, Guid reservationId, string username);
     Task<AuthorizedAttemptDto?> GetByAttemptIdAsync(Guid attemptId);
+    Task<ReleaseResult> ReleaseAttemptAsync(Guid attemptId, Guid reservationId);
 }
 
 public record AuthorizedAttemptDto(
@@ -26,3 +27,14 @@ public enum AuthorizationResultCode
 }
 
 public record AuthorizationResult(AuthorizationResultCode Code, int AuthorizedAmount = 0);
+
+public enum ReleaseResultCode
+{
+    Released,
+    AlreadyReleased,
+    AttemptNotFound,
+    WrongAttempt,
+    AlreadySold
+}
+
+public record ReleaseResult(ReleaseResultCode Code);
