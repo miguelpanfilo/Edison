@@ -18,7 +18,12 @@ public class AuthorizationRepository : IAuthorizationRepository
         await using MySqlConnection checkConn = await _db.OpenAsync();
         AuthorizedAttemptDto? existing = await ReadByAttemptIdAsync(checkConn, attemptId);
         if (existing != null)
+        {
+            if (existing.ReservationId != reservationId ||
+                !string.Equals(existing.Username, username, StringComparison.OrdinalIgnoreCase))
+                return new AuthorizationResult(AuthorizationResultCode.ConflictingAttempt);
             return new AuthorizationResult(AuthorizationResultCode.AlreadyAuthorized, existing.AuthorizedAmount);
+        }
 
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlTransaction tx = await conn.BeginTransactionAsync();
@@ -65,9 +70,12 @@ public class AuthorizationRepository : IAuthorizationRepository
             await tx.RollbackAsync();
             await using MySqlConnection rereadConn = await _db.OpenAsync();
             AuthorizedAttemptDto? saved = await ReadByAttemptIdAsync(rereadConn, attemptId);
-            return saved != null
-                ? new AuthorizationResult(AuthorizationResultCode.AlreadyAuthorized, saved.AuthorizedAmount)
-                : new AuthorizationResult(AuthorizationResultCode.ConflictingAttempt);
+            if (saved == null)
+                return new AuthorizationResult(AuthorizationResultCode.ConflictingAttempt);
+            if (saved.ReservationId != reservationId ||
+                !string.Equals(saved.Username, username, StringComparison.OrdinalIgnoreCase))
+                return new AuthorizationResult(AuthorizationResultCode.ConflictingAttempt);
+            return new AuthorizationResult(AuthorizationResultCode.AlreadyAuthorized, saved.AuthorizedAmount);
         }
     }
 
