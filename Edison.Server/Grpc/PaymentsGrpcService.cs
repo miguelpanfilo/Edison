@@ -71,6 +71,43 @@ public class PaymentsGrpcService : Payments.PaymentsBase
         };
     }
 
+    public override async Task<ReleaseAttemptResponse> ReleaseAttempt(
+        ReleaseAttemptRequest request, ServerCallContext context)
+    {
+        ValidateInternalKey(context);
+
+        if (!Guid.TryParse(request.ReservationId, out Guid reservationId) ||
+            !Guid.TryParse(request.AttemptId, out Guid attemptId))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Datos de entrada inválidos."));
+
+        ReleaseResult result = await _authorizations.ReleaseAttemptAsync(attemptId, reservationId);
+
+        return result.Code switch
+        {
+            ReleaseResultCode.Released => new ReleaseAttemptResponse
+            {
+                Released = true, Code = "Released", Message = "Intento liberado."
+            },
+            ReleaseResultCode.AlreadyReleased => new ReleaseAttemptResponse
+            {
+                Released = true, Code = "Released", Message = "Intento ya liberado previamente."
+            },
+            ReleaseResultCode.AttemptNotFound => new ReleaseAttemptResponse
+            {
+                Released = false, Code = "AttemptNotFound", Message = "Intento no encontrado."
+            },
+            ReleaseResultCode.WrongAttempt => new ReleaseAttemptResponse
+            {
+                Released = false, Code = "WrongAttempt", Message = "El intento no corresponde a esta reserva o hay otro intento activo."
+            },
+            ReleaseResultCode.AlreadySold => new ReleaseAttemptResponse
+            {
+                Released = false, Code = "AlreadySold", Message = "La reserva ya fue vendida."
+            },
+            _ => throw new RpcException(new Status(StatusCode.Internal, "Error interno."))
+        };
+    }
+
     private static void ValidateInternalKey(ServerCallContext context)
     {
         string? key = context.RequestHeaders

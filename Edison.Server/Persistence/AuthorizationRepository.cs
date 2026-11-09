@@ -85,6 +85,39 @@ public class AuthorizationRepository : IAuthorizationRepository
         return await ReadByAttemptIdAsync(conn, attemptId);
     }
 
+    public async Task<ReleaseResult> ReleaseAttemptAsync(Guid attemptId, Guid reservationId)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+
+        AuthorizedAttemptDto? history = await ReadByAttemptIdAsync(conn, attemptId);
+        if (history is null)
+            return new ReleaseResult(ReleaseResultCode.AttemptNotFound);
+        if (history.ReservationId != reservationId)
+            return new ReleaseResult(ReleaseResultCode.WrongAttempt);
+
+        ReservationDto? reservation = await ReadReservationAsync(conn, reservationId);
+        if (reservation?.State == ReservationState.Sold)
+            return new ReleaseResult(ReleaseResultCode.AlreadySold);
+
+        await using MySqlCommand deleteCmd = conn.CreateCommand();
+        deleteCmd.CommandText =
+            "DELETE FROM ActiveAttempts WHERE ReservationId = @reservationId AND AttemptId = @attemptId";
+        deleteCmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
+        deleteCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        int affected = await deleteCmd.ExecuteNonQueryAsync();
+        if (affected == 1)
+            return new ReleaseResult(ReleaseResultCode.Released);
+
+        await using MySqlCommand checkCmd = conn.CreateCommand();
+        checkCmd.CommandText =
+            "SELECT 1 FROM ActiveAttempts WHERE ReservationId = @reservationId";
+        checkCmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
+        bool anotherActive = await checkCmd.ExecuteScalarAsync() is not null;
+        return anotherActive
+            ? new ReleaseResult(ReleaseResultCode.WrongAttempt)
+            : new ReleaseResult(ReleaseResultCode.AlreadyReleased);
+    }
+
     private static async Task<AuthorizedAttemptDto?> ReadByAttemptIdAsync(MySqlConnection conn, Guid attemptId)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
@@ -101,6 +134,28 @@ public class AuthorizationRepository : IAuthorizationRepository
             reader.GetString("RequestingUsername"),
             reader.GetInt32("AuthorizedAmount"),
             reader.GetDateTime("AuthorizedAt"));
+    }
+
+    private static async Task<ReservationDto?> ReadReservationAsync(MySqlConnection conn, Guid reservationId)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate, ReservedPrice " +
+            "FROM Reservas WHERE Id = @id";
+        cmd.Parameters.AddWithValue("@id", reservationId.ToString());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+        return new ReservationDto
+        {
+            Id = reader.GetGuid("Id"),
+            VehicleModelName = reader.GetString("VehicleModelName"),
+            RequestingUsername = reader.GetString("RequestingUsername"),
+            CreationDate = reader.GetDateTime("CreationDate"),
+            State = (ReservationState)reader.GetInt32("State"),
+            LastUpdateDate = reader.GetDateTime("LastUpdateDate"),
+            ReservedPrice = reader.IsDBNull(reader.GetOrdinal("ReservedPrice")) ? null : reader.GetInt32("ReservedPrice")
+        };
     }
 
     private static async Task<(ReservationDto? Reservation, long Version)> ReadReservationForUpdateAsync(
@@ -130,16 +185,24 @@ public class AuthorizationRepository : IAuthorizationRepository
     private static async Task InsertAttemptAsync(MySqlConnection conn, MySqlTransaction tx,
         Guid attemptId, Guid reservationId, string username, int amount, DateTime authorizedAt)
     {
-        await using MySqlCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText =
+        await using MySqlCommand historyCmd = conn.CreateCommand();
+        historyCmd.Transaction = tx;
+        historyCmd.CommandText =
             "INSERT INTO AuthorizedAttempts (AttemptId, ReservationId, RequestingUsername, AuthorizedAmount, AuthorizedAt) " +
             "VALUES (@attemptId, @reservationId, @username, @amount, @authorizedAt)";
-        cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
-        cmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
-        cmd.Parameters.AddWithValue("@username", username);
-        cmd.Parameters.AddWithValue("@amount", amount);
-        cmd.Parameters.AddWithValue("@authorizedAt", authorizedAt);
-        await cmd.ExecuteNonQueryAsync();
+        historyCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        historyCmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
+        historyCmd.Parameters.AddWithValue("@username", username);
+        historyCmd.Parameters.AddWithValue("@amount", amount);
+        historyCmd.Parameters.AddWithValue("@authorizedAt", authorizedAt);
+        await historyCmd.ExecuteNonQueryAsync();
+
+        await using MySqlCommand activeCmd = conn.CreateCommand();
+        activeCmd.Transaction = tx;
+        activeCmd.CommandText =
+            "INSERT INTO ActiveAttempts (ReservationId, AttemptId) VALUES (@reservationId, @attemptId)";
+        activeCmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
+        activeCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await activeCmd.ExecuteNonQueryAsync();
     }
 }

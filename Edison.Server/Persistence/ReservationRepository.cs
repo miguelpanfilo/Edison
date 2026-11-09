@@ -139,7 +139,7 @@ public class ReservationRepository : IReservationRepository
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT 1 FROM AuthorizedAttempts WHERE ReservationId = @id LIMIT 1";
+        cmd.CommandText = "SELECT 1 FROM ActiveAttempts WHERE ReservationId = @id LIMIT 1";
         cmd.Parameters.AddWithValue("@id", reservationId.ToString());
         return await cmd.ExecuteScalarAsync() is not null;
     }

@@ -45,8 +45,12 @@ CREATE TABLE IF NOT EXISTS AuthorizedAttempts (
     ReservationId CHAR(36) NOT NULL,
     RequestingUsername VARCHAR(100) NOT NULL,
     AuthorizedAmount INT NOT NULL,
-    AuthorizedAt DATETIME NOT NULL,
-    UNIQUE KEY uq_reservation_attempt (ReservationId)
+    AuthorizedAt DATETIME NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ActiveAttempts (
+    ReservationId CHAR(36) PRIMARY KEY,
+    AttemptId CHAR(36) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS Historial (
