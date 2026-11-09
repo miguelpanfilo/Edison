@@ -12,6 +12,7 @@ public static class ServerConfig
     public static readonly int ReservationConfirmationSeconds;
     public static readonly string DbConnectionString;
     public static readonly bool LoadSampleData;
+    public static readonly string InternalApiKey;
     public static readonly string JwtSigningKey;
     public static readonly string JwtIssuer;
     public static readonly string JwtAudience;
@@ -31,6 +32,7 @@ public static class ServerConfig
         ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);
         DbConnectionString = BuildDbConnectionString();
         LoadSampleData = ReadBool("EDISON_CARGAR_DATOS", false);
+        InternalApiKey = ReadRequired("EDISON_CLAVE_INTERNA");
         JwtSigningKey = ReadRequired("EDISON_JWT_CLAVE");
         JwtIssuer = ReadString("EDISON_JWT_EMISOR", "edison");
         JwtAudience = ReadString("EDISON_JWT_DESTINATARIO", "edison");

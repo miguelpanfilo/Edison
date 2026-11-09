@@ -1,25 +1,22 @@
+using Edison.Server.Configuration;
 using Edison.Server.Persistence.Interfaces;
-using Edison.Server.Services;
 using Grpc.Core;
-using System.IdentityModel.Tokens.Jwt;
 
 namespace Edison.Server.Grpc;
 
 public class PaymentsGrpcService : Payments.PaymentsBase
 {
     private readonly IAuthorizationRepository _authorizations;
-    private readonly JwtService _jwtService;
 
-    public PaymentsGrpcService(IAuthorizationRepository authorizations, JwtService jwtService)
+    public PaymentsGrpcService(IAuthorizationRepository authorizations)
     {
         _authorizations = authorizations;
-        _jwtService = jwtService;
     }
 
     public override async Task<InitiatePaymentResponse> InitiatePayment(
         InitiatePaymentRequest request, ServerCallContext context)
     {
-        ValidateToken(context);
+        ValidateInternalKey(context);
 
         if (!Guid.TryParse(request.ReservationId, out Guid reservationId) ||
             !Guid.TryParse(request.AttemptId, out Guid attemptId) ||
@@ -74,21 +71,11 @@ public class PaymentsGrpcService : Payments.PaymentsBase
         };
     }
 
-    private void ValidateToken(ServerCallContext context)
+    private static void ValidateInternalKey(ServerCallContext context)
     {
-        string? authHeader = context.RequestHeaders
-            .FirstOrDefault(h => h.Key == "authorization")?.Value;
-        if (authHeader is null || !authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-            throw new RpcException(new Status(StatusCode.Unauthenticated, "Token ausente."));
-
-        string token = authHeader["Bearer ".Length..];
-        try
-        {
-            new JwtSecurityTokenHandler().ValidateToken(token, _jwtService.ValidationParameters(), out _);
-        }
-        catch
-        {
-            throw new RpcException(new Status(StatusCode.Unauthenticated, "Token inválido o vencido."));
-        }
+        string? key = context.RequestHeaders
+            .FirstOrDefault(h => h.Key == "x-internal-key")?.Value;
+        if (!string.Equals(key, ServerConfig.InternalApiKey, StringComparison.Ordinal))
+            throw new RpcException(new Status(StatusCode.Unauthenticated, "Clave interna inválida."));
     }
 }

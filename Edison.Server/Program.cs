@@ -47,7 +47,6 @@ builder.Services
         opts.TokenValidationParameters = jwtService.ValidationParameters();
     });
 builder.Services.AddAuthorization();
-builder.Services.AddSingleton(jwtService);
 builder.Services.AddSingleton<IAuthorizationRepository>(authorizationRepo);
 builder.Services.AddGrpc();
 
