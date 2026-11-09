@@ -50,6 +50,16 @@ builder.Services
     {
         opts.MapInboundClaims = false;
         opts.TokenValidationParameters = jwtService.ValidationParameters();
+        opts.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+        {
+            OnChallenge = async ctx =>
+            {
+                ctx.HandleResponse();
+                ctx.Response.StatusCode = 401;
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsJsonAsync(new ErrorResponse("unauthorized", "Token ausente, inválido o vencido."));
+            }
+        };
     });
 builder.Services.AddAuthorization();
 
@@ -86,7 +96,7 @@ app.MapGet("/reservations/me", async (ClaimsPrincipal user) =>
 {
     string? username = user.FindFirstValue(JwtRegisteredClaimNames.Sub);
     if (string.IsNullOrWhiteSpace(username))
-        return Results.Unauthorized();
+        return Results.Json(new ErrorResponse("unauthorized", "Token ausente, inválido o vencido."), statusCode: 401);
     var reservations = await reservationService.GetReservationsAsync(username);
     var result = reservations
         .Select(r => new MyReservationResponse(
@@ -153,5 +163,6 @@ static string PaymentCondition(Edison.Common.Models.ReservationState state) => s
 };
 
 record LoginRequest(string Username, string Password);
+record ErrorResponse(string Code, string Message);
 record CatalogItemResponse(string ModelName, int Price, int AvailableUnits);
 record MyReservationResponse(Guid Id, string VehicleModelName, string State, int? ReservedPrice, string PaymentCondition);
