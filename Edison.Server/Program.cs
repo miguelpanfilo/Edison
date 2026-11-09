@@ -72,6 +72,33 @@ app.MapGet("/auth/me", (ClaimsPrincipal user) =>
     Results.Ok(new { username = user.FindFirstValue(JwtRegisteredClaimNames.Sub) })
 ).RequireAuthorization();
 
+app.MapGet("/catalog", async () =>
+{
+    var vehicles = await vehicleService.FilterAsync(new Edison.Common.Models.VehicleFilter());
+    var result = vehicles
+        .Where(v => v.IsActive)
+        .Select(v => new CatalogItemResponse(v.ModelName, v.Price, v.Stock - v.ReservedUnits))
+        .ToList();
+    return Results.Ok(result);
+}).RequireAuthorization();
+
+app.MapGet("/reservations/me", async (ClaimsPrincipal user) =>
+{
+    string? username = user.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    if (string.IsNullOrWhiteSpace(username))
+        return Results.Unauthorized();
+    var reservations = await reservationService.GetReservationsAsync(username);
+    var result = reservations
+        .Select(r => new MyReservationResponse(
+            r.Id,
+            r.VehicleModelName,
+            r.State.ToString(),
+            r.ReservedPrice,
+            PaymentCondition(r.State)))
+        .ToList();
+    return Results.Ok(result);
+}).RequireAuthorization();
+
 using CancellationTokenSource shutdown = new CancellationTokenSource();
 app.Lifetime.ApplicationStopping.Register(() => shutdown.Cancel());
 
@@ -117,4 +144,14 @@ static async Task RunTcpAsync(TcpServer server, CancellationToken ct, WebApplica
     }
 }
 
+static string PaymentCondition(Edison.Common.Models.ReservationState state) => state switch
+{
+    Edison.Common.Models.ReservationState.Confirmed  => "Pago pendiente",
+    Edison.Common.Models.ReservationState.Sold       => "Pago completado",
+    Edison.Common.Models.ReservationState.Pending    => "Sin confirmar",
+    _                                                => "No aplica"
+};
+
 record LoginRequest(string Username, string Password);
+record CatalogItemResponse(string ModelName, int Price, int AvailableUnits);
+record MyReservationResponse(Guid Id, string VehicleModelName, string State, int? ReservedPrice, string PaymentCondition);
