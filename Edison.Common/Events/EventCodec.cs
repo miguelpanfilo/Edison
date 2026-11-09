@@ -73,7 +73,7 @@ public static class EventCodec
                 Require(sale.ReservationVersion > 0 && sale.ReservationState == ReservationState.Sold,
                     "La venta debe identificar la versión de la reserva vendida.");
                 Require(!string.IsNullOrWhiteSpace(sale.VehicleModelName)
-                    && !string.IsNullOrWhiteSpace(sale.VehicleDescription)
+                    && sale.VehicleDescription != null
                     && !string.IsNullOrWhiteSpace(sale.BuyerUsername), "Faltan datos históricos de vehículo o comprador.");
                 Require(sale.Amount > 0 && sale.SoldAt != default, "Importe o fecha de venta inválidos.");
                 Require(message.EntityVersion == 1, "La venta registrada es un hecho inmutable de versión 1.");
