@@ -368,7 +368,9 @@ Los exchanges, colas y bindings se definen en `rabbitmq/definitions.json`. `rabb
 
 Cada exchange agrupa una familia de eventos (ver los contratos en `Edison.Common/Events`). Cada servicio enlaza una cola propia solo a las familias que le interesan. Varias instancias del servidor de comprobantes pueden consumir de `comprobantes.ventas` y se reparten los mensajes.
 
-Las cuatro colas son de tipo **quorum**: son durables, guardan siempre los mensajes en disco y admiten `delivery-limit`, que se configura para el manejo de reentregas. En RabbitMQ 4.1 el límite por defecto es de 20 entregas. Quien declare estas colas desde el código debe usar los mismos parámetros: `durable: true`, `exclusive: false`, `autoDelete: false` y el argumento `x-queue-type: quorum`. Los mensajes se publican persistentes (`Persistent = true`).
+Las cuatro colas son de tipo **quorum**: son durables, guardan siempre los mensajes en disco y admiten `delivery-limit`. Quien declare estas colas desde el código debe usar los mismos parámetros: `durable: true`, `exclusive: false`, `autoDelete: false` y el argumento `x-queue-type: quorum`. Los mensajes se publican persistentes (`Persistent = true`).
+
+Cada cola consumidora tiene además una cola de errores (DLQ) con su mismo nombre terminado en `.dlq` (por ejemplo `estadisticas.ventas.dlq`), enlazada al exchange `edison.dlx` (tipo `direct`) con su nombre como routing key. Ver [Consumo de eventos](#consumo-de-eventos).
 
 Para cambiar la topología, editar `definitions.json` y reiniciar el contenedor: `docker compose restart rabbitmq`.
 
@@ -446,6 +448,57 @@ await tx.CommitAsync();
 ```
 
 `AddAsync` valida el evento con `EventCodec`: si es inválido lanza `JsonException` antes del commit.
+
+#### Consumo de eventos
+
+Los servicios consumen los eventos con `EventConsumer<TPayload>`, del proyecto `Edison.Messaging`. Cada servicio indica su cola y una función que procesa el evento:
+
+```csharp
+var consumer = new EventConsumer<SaleEventPayload>(host, port, user, password,
+    "comprobantes.ventas", "edison-comprobantes", async (evento, token) =>
+    {
+        // procesar evento.Payload; evento.EventId sirve para descartar repetidos
+    });
+await consumer.RunAsync(cancellationToken);
+```
+
+El consumidor recibe un mensaje por vez (`prefetch 1`) con confirmación manual (`autoAck: false`):
+
+| Resultado | Respuesta al broker | Qué pasa con el mensaje |
+|---|---|---|
+| La función termina sin error | `ack` | Se elimina de la cola |
+| La función lanza una excepción | `nack` con reencolado | Vuelve al final de la cola y se reintenta; cuenta como una entrega más |
+| El mensaje no cumple el contrato (`EventCodec`) | `reject` sin reencolado | Va directo a la DLQ, porque reintentarlo no lo arregla |
+| El consumidor se detiene o se corta la conexión antes del `ack` | ninguna | El broker lo vuelve a entregar a otra instancia o al reconectar, con el mismo `eventId` |
+
+Como un mensaje puede entregarse más de una vez, cada servicio descarta los repetidos por `eventId`. Si se pierde la conexión con RabbitMQ, el consumidor reintenta cada 5 segundos.
+
+**Límite de entregas y DLQ.** No hay reintentos programados en el código: los maneja RabbitMQ con una política por cola, definida en `definitions.json` (`policies`):
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `delivery-limit` | `5` | Se permiten 5 reentregas: la entrega original más 5 reintentos (6 en total). En la siguiente falla el mensaje pasa a la DLQ |
+| `dead-letter-exchange` | `edison.dlx` | Exchange al que se mandan los mensajes que fallan |
+| `dead-letter-routing-key` | `<cola>.dlq` | Lleva el mensaje a la DLQ de su cola |
+| `dead-letter-strategy` | `at-least-once` | El mensaje no se borra de la cola original hasta que la DLQ lo confirma |
+| `overflow` | `reject-publish` | Requerido por `at-least-once` |
+
+Se usan políticas y no argumentos de la cola para que los consumidores declaren la cola solo con `x-queue-type: quorum`: si los argumentos no coinciden con los de la cola existente, RabbitMQ rechaza la declaración. Para cambiar el límite, editar la política en `definitions.json` y reiniciar RabbitMQ; las colas y sus mensajes se conservan.
+
+**Inspeccionar errores.** En la interfaz web (<http://localhost:15672>):
+
+1. **Queues and Streams**: las colas con política muestran su nombre (`dlx-...`) en *Features*. La columna *Ready* de cada `.dlq` indica cuántos mensajes fallaron.
+2. Entrar a la DLQ y abrir **Get messages**, con *Ack Mode* en **Nack message requeue true** para que el mensaje no se borre al verlo.
+3. Cada mensaje conserva el payload y el `message_id` (igual al `eventId`). El encabezado `x-death` indica la cola de origen (`queue`), el motivo (`reason`: `delivery_limit` si superó el límite, `rejected` si no cumplía el contrato) y la fecha.
+
+Las políticas se ven en **Admin → Policies**. Por consola:
+
+```bash
+docker exec edison-rabbitmq gosu rabbitmq rabbitmqctl list_queues name policy messages
+docker exec edison-rabbitmq gosu rabbitmq rabbitmqctl list_policies
+```
+
+**Reprocesar un mensaje.** Una vez corregida la causa, copiar el payload y el `message_id` del mensaje desde **Get messages** y publicarlo de nuevo desde **Exchanges** → exchange de origen (el `exchange` de `x-death`) → **Publish message**, con la propiedad `message_id` igual al `eventId` y `delivery_mode` = 2. Después, sacarlo de la DLQ con **Get messages** y *Ack Mode* en **Ack message requeue false**. Como conserva el `eventId`, si ya se había procesado el consumidor lo descarta.
 
 ### Construir las imágenes por separado
 

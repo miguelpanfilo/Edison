@@ -11,18 +11,37 @@
   "exchanges": [
     { "name": "ventas", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
     { "name": "reservas", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
-    { "name": "vehiculos", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+    { "name": "vehiculos", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "edison.dlx", "vhost": "/", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
   ],
   "queues": [
     { "name": "estadisticas.ventas", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
     { "name": "comprobantes.ventas", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
     { "name": "estadisticas.reservas", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
-    { "name": "estadisticas.vehiculos", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
+    { "name": "estadisticas.vehiculos", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "estadisticas.ventas.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "comprobantes.ventas.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "estadisticas.reservas.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "estadisticas.vehiculos.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
   ],
   "bindings": [
     { "source": "ventas", "vhost": "/", "destination": "estadisticas.ventas", "destination_type": "queue", "routing_key": "", "arguments": {} },
     { "source": "ventas", "vhost": "/", "destination": "comprobantes.ventas", "destination_type": "queue", "routing_key": "", "arguments": {} },
     { "source": "reservas", "vhost": "/", "destination": "estadisticas.reservas", "destination_type": "queue", "routing_key": "", "arguments": {} },
-    { "source": "vehiculos", "vhost": "/", "destination": "estadisticas.vehiculos", "destination_type": "queue", "routing_key": "", "arguments": {} }
+    { "source": "vehiculos", "vhost": "/", "destination": "estadisticas.vehiculos", "destination_type": "queue", "routing_key": "", "arguments": {} },
+    { "source": "edison.dlx", "vhost": "/", "destination": "estadisticas.ventas.dlq", "destination_type": "queue", "routing_key": "estadisticas.ventas.dlq", "arguments": {} },
+    { "source": "edison.dlx", "vhost": "/", "destination": "comprobantes.ventas.dlq", "destination_type": "queue", "routing_key": "comprobantes.ventas.dlq", "arguments": {} },
+    { "source": "edison.dlx", "vhost": "/", "destination": "estadisticas.reservas.dlq", "destination_type": "queue", "routing_key": "estadisticas.reservas.dlq", "arguments": {} },
+    { "source": "edison.dlx", "vhost": "/", "destination": "estadisticas.vehiculos.dlq", "destination_type": "queue", "routing_key": "estadisticas.vehiculos.dlq", "arguments": {} }
+  ],
+  "policies": [
+    { "name": "dlx-estadisticas-ventas", "vhost": "/", "pattern": "^estadisticas\\.ventas$", "apply-to": "quorum_queues", "priority": 0,
+      "definition": { "delivery-limit": 5, "dead-letter-exchange": "edison.dlx", "dead-letter-routing-key": "estadisticas.ventas.dlq", "dead-letter-strategy": "at-least-once", "overflow": "reject-publish" } },
+    { "name": "dlx-comprobantes-ventas", "vhost": "/", "pattern": "^comprobantes\\.ventas$", "apply-to": "quorum_queues", "priority": 0,
+      "definition": { "delivery-limit": 5, "dead-letter-exchange": "edison.dlx", "dead-letter-routing-key": "comprobantes.ventas.dlq", "dead-letter-strategy": "at-least-once", "overflow": "reject-publish" } },
+    { "name": "dlx-estadisticas-reservas", "vhost": "/", "pattern": "^estadisticas\\.reservas$", "apply-to": "quorum_queues", "priority": 0,
+      "definition": { "delivery-limit": 5, "dead-letter-exchange": "edison.dlx", "dead-letter-routing-key": "estadisticas.reservas.dlq", "dead-letter-strategy": "at-least-once", "overflow": "reject-publish" } },
+    { "name": "dlx-estadisticas-vehiculos", "vhost": "/", "pattern": "^estadisticas\\.vehiculos$", "apply-to": "quorum_queues", "priority": 0,
+      "definition": { "delivery-limit": 5, "dead-letter-exchange": "edison.dlx", "dead-letter-routing-key": "estadisticas.vehiculos.dlq", "dead-letter-strategy": "at-least-once", "overflow": "reject-publish" } }
   ]
 }
