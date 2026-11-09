@@ -83,7 +83,6 @@ public class SnapshotGrpcService : Snapshot.SnapshotBase
         };
     }
 
-    // MySQL returns the server's local time without offset; it is converted with the server's time zone.
     private static Timestamp ToTimestamp(DateTime localTime)
     {
         return Timestamp.FromDateTimeOffset(new DateTimeOffset(DateTime.SpecifyKind(localTime, DateTimeKind.Local)));
