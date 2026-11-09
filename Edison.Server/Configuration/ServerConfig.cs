@@ -5,11 +5,16 @@ namespace Edison.Server.Configuration;
 public static class ServerConfig
 {
     public static readonly int Port;
+    public static readonly int RestPort;
     public static readonly string ImagesFolder;
     public static readonly string ReceiptsFolder;
     public static readonly int ReservationConfirmationSeconds;
     public static readonly string DbConnectionString;
     public static readonly bool LoadSampleData;
+    public static readonly string JwtSigningKey;
+    public static readonly string JwtIssuer;
+    public static readonly string JwtAudience;
+    public static readonly int JwtDurationMinutes;
     public static readonly string RabbitHost;
     public static readonly int RabbitPort;
     public static readonly string RabbitUser;
@@ -17,12 +22,22 @@ public static class ServerConfig
 
     static ServerConfig()
     {
-        Port= ReadInt("EDISON_PUERTO", 5000);
+        Port = ReadInt("EDISON_PUERTO", 5000);
+        RestPort = ReadInt("EDISON_PUERTO_REST", 5001);
         ImagesFolder = ReadString("EDISON_CARPETA_IMAGENES", "Imagenes");
         ReceiptsFolder = ReadString("EDISON_CARPETA_COMPROBANTES", "Comprobantes");
         ReservationConfirmationSeconds = ReadInt("EDISON_TIEMPO_CONFIRMACION_SEGUNDOS", 10);
         DbConnectionString = BuildDbConnectionString();
         LoadSampleData = ReadBool("EDISON_CARGAR_DATOS", false);
+        JwtSigningKey = ReadRequired("EDISON_JWT_CLAVE");
+        JwtIssuer = ReadString("EDISON_JWT_EMISOR", "edison");
+        JwtAudience = ReadString("EDISON_JWT_DESTINATARIO", "edison");
+        JwtDurationMinutes = ReadInt("EDISON_JWT_DURACION_MINUTOS", 60);
+        if (JwtSigningKey.Length < 32)
+        {
+            Console.Error.WriteLine("Error: EDISON_JWT_CLAVE debe tener al menos 32 caracteres.");
+            Environment.Exit(1);
+        }
         RabbitHost = ReadString("RABBITMQ_HOST", "localhost");
         RabbitPort = ReadInt("RABBITMQ_PORT", 5672);
         RabbitUser = ReadRequired("RABBITMQ_USER");

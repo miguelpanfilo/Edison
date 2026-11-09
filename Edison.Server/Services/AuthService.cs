@@ -32,13 +32,21 @@ public class AuthService : IAuthService
         }
     }
 
-    public async Task<StatusCode> LoginAsync(string username, string password)
+    public async Task<string?> AuthenticateAsync(string username, string password)
     {
         UserDto? user = await _userRepository.GetByUsernameAsync(username);
         if (user == null || user.Password != password)
-            return StatusCode.InvalidCredentials;
+            return null;
 
-        return StatusCode.Ok;
+        return user.Username;
+    }
+
+    public async Task<StatusCode> LoginAsync(string username, string password)
+    {
+        string? authenticatedUsername = await AuthenticateAsync(username, password);
+        return authenticatedUsername == null
+            ? StatusCode.InvalidCredentials
+            : StatusCode.Ok;
     }
 
     public StatusCode Logout(string username)
