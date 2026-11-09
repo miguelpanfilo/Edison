@@ -14,8 +14,6 @@ public class SnapshotRepository : ISnapshotRepository
         _db = db;
     }
 
-    // Snapshot starts the transaction WITH CONSISTENT SNAPSHOT: the three queries see the same committed state
-    // without locking rows, so reservations and sales keep running during the read.
     public async Task<SystemSnapshot> ReadAsync()
     {
         await using MySqlConnection conn = await _db.OpenAsync();
@@ -84,7 +82,7 @@ public class SnapshotRepository : ISnapshotRepository
         return reservations;
     }
 
-    // Sold is a final state, so the current version of the reservation is the one the sale event carries.
+    // Sold es un estado final, así que la versión actual de la reserva es la misma que lleva el evento de venta.
     private static async Task<List<SnapshotSale>> ReadSalesAsync(MySqlConnection conn, MySqlTransaction tx)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
