@@ -130,16 +130,24 @@ public class AuthorizationRepository : IAuthorizationRepository
     private static async Task InsertAttemptAsync(MySqlConnection conn, MySqlTransaction tx,
         Guid attemptId, Guid reservationId, string username, int amount, DateTime authorizedAt)
     {
-        await using MySqlCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText =
+        await using MySqlCommand historyCmd = conn.CreateCommand();
+        historyCmd.Transaction = tx;
+        historyCmd.CommandText =
             "INSERT INTO AuthorizedAttempts (AttemptId, ReservationId, RequestingUsername, AuthorizedAmount, AuthorizedAt) " +
             "VALUES (@attemptId, @reservationId, @username, @amount, @authorizedAt)";
-        cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
-        cmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
-        cmd.Parameters.AddWithValue("@username", username);
-        cmd.Parameters.AddWithValue("@amount", amount);
-        cmd.Parameters.AddWithValue("@authorizedAt", authorizedAt);
-        await cmd.ExecuteNonQueryAsync();
+        historyCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        historyCmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
+        historyCmd.Parameters.AddWithValue("@username", username);
+        historyCmd.Parameters.AddWithValue("@amount", amount);
+        historyCmd.Parameters.AddWithValue("@authorizedAt", authorizedAt);
+        await historyCmd.ExecuteNonQueryAsync();
+
+        await using MySqlCommand activeCmd = conn.CreateCommand();
+        activeCmd.Transaction = tx;
+        activeCmd.CommandText =
+            "INSERT INTO ActiveAttempts (ReservationId, AttemptId) VALUES (@reservationId, @attemptId)";
+        activeCmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
+        activeCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await activeCmd.ExecuteNonQueryAsync();
     }
 }

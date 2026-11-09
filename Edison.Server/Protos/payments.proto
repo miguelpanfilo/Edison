@@ -6,6 +6,7 @@ package payments;
 
 service Payments {
     rpc InitiatePayment(InitiatePaymentRequest) returns (InitiatePaymentResponse);
+    rpc ReleaseAttempt(ReleaseAttemptRequest) returns (ReleaseAttemptResponse);
 }
 
 message InitiatePaymentRequest {
