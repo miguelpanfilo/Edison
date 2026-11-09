@@ -68,12 +68,15 @@ La configuración se realiza mediante variables de entorno. Si falta una variabl
 | `RABBITMQ_PORT` | Puerto AMQP de RabbitMQ | `5672` |
 | `RABBITMQ_USER` | Usuario de RabbitMQ | **requerida** |
 | `RABBITMQ_PASSWORD` | Contraseña del usuario de RabbitMQ | **requerida** |
+| `EDISON_CLAVE_INTERNA` | Clave compartida con el servicio de pagos para autenticar llamadas gRPC internas | **requerida** |
 | `EDISON_JWT_CLAVE` | Clave de firma de los tokens JWT, de al menos 32 caracteres | **requerida** |
 | `EDISON_JWT_EMISOR` | Emisor del token (`iss`) | `edison` |
 | `EDISON_JWT_DESTINATARIO` | Destinatario del token (`aud`) | `edison` |
 | `EDISON_JWT_DURACION_MINUTOS` | Tiempo de validez del token en minutos | `60` |
 
 La tabla muestra los valores por defecto del código. Docker Compose usa los valores de desarrollo de `server.env.variables`, que define `edison-principal` como emisor y `edison-servicios` como destinatario. El servidor principal y el servicio de pagos deben usar la misma clave, emisor y destinatario.
+
+El servicio de pagos autentica sus llamadas gRPC enviando la clave de `EDISON_CLAVE_INTERNA` en el header `x-internal-key`. Ambos servicios deben tener configurado el mismo valor.
 
 Si RabbitMQ deja de estar disponible mientras el servidor está en ejecución, el servidor sigue atendiendo clientes. Los eventos quedan pendientes en la base y se publican cuando RabbitMQ vuelve a estar disponible (ver [Publicación de eventos](#publicación-de-eventos)).
 
@@ -108,6 +111,7 @@ Para ejecutar el servidor desde el IDE, definí las variables en `Edison.Server/
         "RABBITMQ_PASSWORD": "edison_dev",
         "EDISON_PUERTO_REST": "5001",
         "EDISON_PUERTO_GRPC": "5002",
+        "EDISON_CLAVE_INTERNA": "edison-clave-interna-dev",
         "EDISON_JWT_CLAVE": "edison-clave-desarrollo-32bytes!!",
         "EDISON_JWT_EMISOR": "edison-principal",
         "EDISON_JWT_DESTINATARIO": "edison-servicios",
@@ -230,6 +234,7 @@ La base queda disponible en `127.0.0.1:3307` y RabbitMQ en `127.0.0.1:5672`, con
    ```powershell
    $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_NAME="edison"; $env:DB_USER="edison"; $env:DB_PASSWORD="edison_dev"
    $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
+   $env:EDISON_CLAVE_INTERNA = "edison-clave-interna-dev"
    $env:EDISON_JWT_CLAVE = "edison-clave-desarrollo-32bytes!!"
    $env:EDISON_JWT_EMISOR = "edison-principal"
    $env:EDISON_JWT_DESTINATARIO = "edison-servicios"
@@ -246,6 +251,7 @@ La base queda disponible en `127.0.0.1:3307` y RabbitMQ en `127.0.0.1:5672`, con
    ```bash
    DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev \
    RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev \
+   EDISON_CLAVE_INTERNA='edison-clave-interna-dev' \
    EDISON_JWT_CLAVE='edison-clave-desarrollo-32bytes!!' \
    EDISON_JWT_EMISOR=edison-principal EDISON_JWT_DESTINATARIO=edison-servicios \
    dotnet run --project Edison.Server --no-launch-profile
