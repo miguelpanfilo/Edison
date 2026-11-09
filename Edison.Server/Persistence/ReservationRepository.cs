@@ -100,6 +100,9 @@ public class ReservationRepository : IReservationRepository
             reservation.State is not (ReservationState.Pending or ReservationState.Confirmed))
             return (false, null);
 
+        if (await HasActiveAuthorizationAsync(conn, tx, id))
+            return (false, null);
+
         ReservationState previousState = reservation.State;
         DateTime now = DateTime.Now;
         await using MySqlCommand cmd = conn.CreateCommand();
@@ -130,6 +133,15 @@ public class ReservationRepository : IReservationRepository
         cmd.Parameters.AddWithValue("@id", id.ToString());
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync() ? MapRow(reader) : null;
+    }
+
+    private static async Task<bool> HasActiveAuthorizationAsync(MySqlConnection conn, MySqlTransaction tx, Guid reservationId)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT 1 FROM AuthorizedAttempts WHERE ReservationId = @id LIMIT 1";
+        cmd.Parameters.AddWithValue("@id", reservationId.ToString());
+        return await cmd.ExecuteScalarAsync() is not null;
     }
 
     private static async Task<(ReservationDto? Reservation, long Version)> ReadForUpdateAsync(MySqlConnection conn,

@@ -1,0 +1,137 @@
+using Edison.Common.Models;
+using Edison.Server.Persistence.Interfaces;
+using MySqlConnector;
+
+namespace Edison.Server.Persistence;
+
+public class AuthorizationRepository : IAuthorizationRepository
+{
+    private readonly DatabaseConnection _db;
+
+    public AuthorizationRepository(DatabaseConnection db)
+    {
+        _db = db;
+    }
+
+    public async Task<AuthorizationResult> AuthorizeAsync(Guid attemptId, Guid reservationId, string username)
+    {
+        await using MySqlConnection checkConn = await _db.OpenAsync();
+        AuthorizedAttemptDto? existing = await ReadByAttemptIdAsync(checkConn, attemptId);
+        if (existing != null)
+            return new AuthorizationResult(AuthorizationResultCode.AlreadyAuthorized, existing.AuthorizedAmount);
+
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlTransaction tx = await conn.BeginTransactionAsync();
+
+        (ReservationDto? reservation, _) = await ReadReservationForUpdateAsync(conn, tx, reservationId);
+        if (reservation is null)
+        {
+            await tx.RollbackAsync();
+            return new AuthorizationResult(AuthorizationResultCode.ReservationNotFound);
+        }
+
+        if (!string.Equals(reservation.RequestingUsername, username, StringComparison.OrdinalIgnoreCase))
+        {
+            await tx.RollbackAsync();
+            return new AuthorizationResult(AuthorizationResultCode.WrongOwner);
+        }
+
+        if (reservation.State == ReservationState.Sold)
+        {
+            await tx.RollbackAsync();
+            return new AuthorizationResult(AuthorizationResultCode.AlreadySold);
+        }
+
+        if (reservation.State != ReservationState.Confirmed)
+        {
+            await tx.RollbackAsync();
+            return new AuthorizationResult(AuthorizationResultCode.InvalidState);
+        }
+
+        if (reservation.ReservedPrice is null)
+        {
+            await tx.RollbackAsync();
+            return new AuthorizationResult(AuthorizationResultCode.AmountNotAvailable);
+        }
+
+        try
+        {
+            await InsertAttemptAsync(conn, tx, attemptId, reservationId, username, reservation.ReservedPrice.Value, DateTime.Now);
+            await tx.CommitAsync();
+            return new AuthorizationResult(AuthorizationResultCode.Authorized, reservation.ReservedPrice.Value);
+        }
+        catch (MySqlException ex) when (ex.Number == 1062)
+        {
+            await tx.RollbackAsync();
+            await using MySqlConnection rereadConn = await _db.OpenAsync();
+            AuthorizedAttemptDto? saved = await ReadByAttemptIdAsync(rereadConn, attemptId);
+            return saved != null
+                ? new AuthorizationResult(AuthorizationResultCode.AlreadyAuthorized, saved.AuthorizedAmount)
+                : new AuthorizationResult(AuthorizationResultCode.ConflictingAttempt);
+        }
+    }
+
+    public async Task<AuthorizedAttemptDto?> GetByAttemptIdAsync(Guid attemptId)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        return await ReadByAttemptIdAsync(conn, attemptId);
+    }
+
+    private static async Task<AuthorizedAttemptDto?> ReadByAttemptIdAsync(MySqlConnection conn, Guid attemptId)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT AttemptId, ReservationId, RequestingUsername, AuthorizedAmount, AuthorizedAt " +
+            "FROM AuthorizedAttempts WHERE AttemptId = @id";
+        cmd.Parameters.AddWithValue("@id", attemptId.ToString());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+        return new AuthorizedAttemptDto(
+            reader.GetGuid("AttemptId"),
+            reader.GetGuid("ReservationId"),
+            reader.GetString("RequestingUsername"),
+            reader.GetInt32("AuthorizedAmount"),
+            reader.GetDateTime("AuthorizedAt"));
+    }
+
+    private static async Task<(ReservationDto? Reservation, long Version)> ReadReservationForUpdateAsync(
+        MySqlConnection conn, MySqlTransaction tx, Guid reservationId)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "SELECT Id, VehicleModelName, RequestingUsername, CreationDate, State, LastUpdateDate, ReservedPrice, Version " +
+            "FROM Reservas WHERE Id = @id FOR UPDATE";
+        cmd.Parameters.AddWithValue("@id", reservationId.ToString());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return (null, 0);
+        return (new ReservationDto
+        {
+            Id = reader.GetGuid("Id"),
+            VehicleModelName = reader.GetString("VehicleModelName"),
+            RequestingUsername = reader.GetString("RequestingUsername"),
+            CreationDate = reader.GetDateTime("CreationDate"),
+            State = (ReservationState)reader.GetInt32("State"),
+            LastUpdateDate = reader.GetDateTime("LastUpdateDate"),
+            ReservedPrice = reader.IsDBNull(reader.GetOrdinal("ReservedPrice")) ? null : reader.GetInt32("ReservedPrice")
+        }, reader.GetInt64("Version"));
+    }
+
+    private static async Task InsertAttemptAsync(MySqlConnection conn, MySqlTransaction tx,
+        Guid attemptId, Guid reservationId, string username, int amount, DateTime authorizedAt)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "INSERT INTO AuthorizedAttempts (AttemptId, ReservationId, RequestingUsername, AuthorizedAmount, AuthorizedAt) " +
+            "VALUES (@attemptId, @reservationId, @username, @amount, @authorizedAt)";
+        cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        cmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
+        cmd.Parameters.AddWithValue("@username", username);
+        cmd.Parameters.AddWithValue("@amount", amount);
+        cmd.Parameters.AddWithValue("@authorizedAt", authorizedAt);
+        await cmd.ExecuteNonQueryAsync();
+    }
+}
