@@ -48,15 +48,16 @@ chmod +x Edison.Client
 
 ## Configuración del servidor
 
-La configuración se realiza mediante variables de entorno. Si alguna variable requerida no está definida, o si no se puede conectar a la base de datos, el servidor muestra un mensaje de error y termina.
+La configuración se realiza mediante variables de entorno. Si falta una variable requerida, la clave JWT tiene menos de 32 caracteres o el servidor no puede conectarse a MySQL, el servidor muestra un mensaje de error y termina.
 
 | Variable | Descripción | Valor por defecto |
 |---|---|---|
 | `EDISON_PUERTO` | Puerto TCP en el que escucha el servidor | `5000` |
+| `EDISON_PUERTO_REST` | Puerto HTTP de la API REST | `5001` |
 | `EDISON_CARPETA_IMAGENES` | Carpeta donde se almacenan las imágenes de los modelos | `Imagenes` |
 | `EDISON_CARPETA_COMPROBANTES` | Carpeta donde se guardan los comprobantes de reservas confirmadas | `Comprobantes` |
 | `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS` | Segundos antes de confirmar o rechazar una reserva pendiente | `10` |
-| `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar solo si la base está vacía | `false` |
+| `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar con la base vacía | `false` |
 | `DB_HOST` | Host del servidor MySQL | **requerida** |
 | `DB_PORT` | Puerto del servidor MySQL | `3306` |
 | `DB_NAME` | Nombre de la base de datos | **requerida** |
@@ -66,23 +67,29 @@ La configuración se realiza mediante variables de entorno. Si alguna variable r
 | `RABBITMQ_PORT` | Puerto AMQP de RabbitMQ | `5672` |
 | `RABBITMQ_USER` | Usuario de RabbitMQ | **requerida** |
 | `RABBITMQ_PASSWORD` | Contraseña del usuario de RabbitMQ | **requerida** |
+| `EDISON_JWT_CLAVE` | Clave de firma de los tokens JWT, de al menos 32 caracteres | **requerida** |
+| `EDISON_JWT_EMISOR` | Emisor del token (`iss`) | `edison` |
+| `EDISON_JWT_DESTINATARIO` | Destinatario del token (`aud`) | `edison` |
+| `EDISON_JWT_DURACION_MINUTOS` | Tiempo de validez del token en minutos | `60` |
 
-Si RabbitMQ no está disponible, el servidor igual atiende clientes: los eventos quedan pendientes en la base y se publican cuando el broker vuelve (ver [Publicación de eventos](#publicación-de-eventos)).
+La tabla muestra los valores por defecto del código. Docker Compose usa los valores de desarrollo de `server.env.variables`, que define `edison-principal` como emisor y `edison-servicios` como destinatario. El servidor principal y el servicio de pagos deben usar la misma clave, emisor y destinatario.
 
-### Credenciales de la base de datos
+Si RabbitMQ deja de estar disponible mientras el servidor está en ejecución, el servidor sigue atendiendo clientes. Los eventos quedan pendientes en la base y se publican cuando RabbitMQ vuelve a estar disponible (ver [Publicación de eventos](#publicación-de-eventos)).
 
-El código no contiene credenciales. Las variables de entorno de cada componente se definen en archivos separados:
+### Archivos de configuración y credenciales
+
+El código no contiene credenciales. Docker Compose carga los valores de desarrollo desde los archivos versionados y permite sobrescribirlos con archivos locales.
 
 | Archivo | Versionado | Contenido |
 |---|---|---|
-| `server.env.variables` | Sí | Variables del servidor y de MySQL, con valores de desarrollo |
+| `server.env.variables` | Sí | Variables del servidor, JWT, RabbitMQ y MySQL, con valores de desarrollo |
 | `client.env.variables` | Sí | Variables del cliente |
-| `server.env` | No (`.gitignore`) | Opcional: redefine valores de `server.env.variables` |
-| `client.env` | No (`.gitignore`) | Opcional: redefine valores de `client.env.variables` |
+| `server.env` | No (`.gitignore`) | Opcional: sobrescribe valores de `server.env.variables` |
+| `client.env` | No (`.gitignore`) | Opcional: sobrescribe valores de `client.env.variables` |
 
-Con los valores de desarrollo el sistema funciona sin configuración adicional. Para usar otras credenciales, crear `server.env` con las variables a cambiar (por ejemplo `DB_PASSWORD`, `MYSQL_PASSWORD` con el mismo valor, y `MYSQL_ROOT_PASSWORD`). Si se cambian después de crear la base, hay que recrearla con `docker compose down -v`.
+Con Docker Compose, los valores de desarrollo permiten arrancar sin configuración adicional. Para cambiarlos, creá un archivo `server.env` con las variables que quieras sobrescribir. Si cambiás la contraseña del usuario de MySQL, `DB_PASSWORD` y `MYSQL_PASSWORD` deben coincidir. Las variables `MYSQL_*` se aplican al inicializar la base por primera vez. Si ya existe, cambiá las credenciales en MySQL o recreá la base de desarrollo si podés descartar sus datos.
 
-Para ejecutar el servidor desde el IDE, las variables `DB_*` y `RABBITMQ_*` se definen en `Edison.Server/Properties/launchSettings.json`, que también está en `.gitignore`:
+Para ejecutar el servidor desde el IDE, definí las variables en `Edison.Server/Properties/launchSettings.json`, que está en `.gitignore`. Este ejemplo usa los mismos valores JWT que Docker Compose:
 
 ```json
 {
@@ -97,14 +104,19 @@ Para ejecutar el servidor desde el IDE, las variables `DB_*` y `RABBITMQ_*` se d
         "DB_PASSWORD": "edison_dev",
         "RABBITMQ_HOST": "localhost",
         "RABBITMQ_USER": "edison",
-        "RABBITMQ_PASSWORD": "edison_dev"
+        "RABBITMQ_PASSWORD": "edison_dev",
+        "EDISON_PUERTO_REST": "5001",
+        "EDISON_JWT_CLAVE": "edison-clave-desarrollo-32bytes!!",
+        "EDISON_JWT_EMISOR": "edison-principal",
+        "EDISON_JWT_DESTINATARIO": "edison-servicios",
+        "EDISON_JWT_DURACION_MINUTOS": "60"
       }
     }
   }
 }
 ```
 
-En Rider, la configuración de ejecución debe ser de tipo **.NET Launch Settings Profile** (Run → Edit Configurations → + → .NET Launch Settings Profile, con el perfil `Edison.Server`). La configuración de tipo .NET Project no lee `launchSettings.json`.
+En Rider, usá una configuración de tipo **.NET Launch Settings Profile** (Run → Edit Configurations → + → .NET Launch Settings Profile) y seleccioná el perfil `Edison.Server`. La configuración de tipo .NET Project no lee `launchSettings.json`.
 
 ### Tablas
 

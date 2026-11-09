@@ -1,7 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
-using Edison.Common.Protocol;
 using Edison.Server.Configuration;
 using Edison.Server.Network;
 using Edison.Server.Persistence;
@@ -48,10 +47,11 @@ app.MapPost("/auth/login", async (LoginRequest req) =>
 {
     if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
         return Results.BadRequest();
-    StatusCode status = await authService.LoginAsync(req.Username, req.Password);
-    if (status != StatusCode.Ok)
+    string? username = await authService.AuthenticateAsync(req.Username, req.Password);
+    if (username == null)
         return Results.Unauthorized();
-    return Results.Ok(new { token = jwtService.Issue(req.Username) });
+    
+    return Results.Ok(new { token = jwtService.Issue(username) });
 });
 
 app.MapGet("/auth/me", (ClaimsPrincipal user) =>
