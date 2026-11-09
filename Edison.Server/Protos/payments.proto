@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+option csharp_namespace = "Edison.Server.Grpc";
+
+package payments;
+
+service Payments {
+    rpc InitiatePayment(InitiatePaymentRequest) returns (InitiatePaymentResponse);
+    rpc ReleaseAttempt(ReleaseAttemptRequest) returns (ReleaseAttemptResponse);
+}
+
+message InitiatePaymentRequest {
+    string reservation_id = 1;
+    string username = 2;
+    string attempt_id = 3;
+}
+
+message InitiatePaymentResponse {
+    bool authorized = 1;
+    string code = 2;
+    int32 amount = 3;
+    string message = 4;
+}
+
+message ReleaseAttemptRequest {
+    string reservation_id = 1;
+    string attempt_id = 2;
+}
+
+message ReleaseAttemptResponse {
+    bool released = 1;
+    string code = 2;
+    string message = 3;
+}

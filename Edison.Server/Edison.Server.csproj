@@ -24,6 +24,7 @@
 
     <ItemGroup>
         <Protobuf Include="..\protos\snapshot.proto" GrpcServices="Server" Link="Protos\snapshot.proto" />
+        <Protobuf Include="Protos/payments.proto" GrpcServices="Server" />
     </ItemGroup>
 
 </Project>
