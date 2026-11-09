@@ -104,7 +104,7 @@ app.MapGet("/reservations/me", async (ClaimsPrincipal user) =>
             r.VehicleModelName,
             r.State.ToString(),
             r.ReservedPrice,
-            PaymentCondition(r.State)))
+            PaymentCondition(r.State, r.ReservedPrice)))
         .ToList();
     return Results.Ok(result);
 }).RequireAuthorization();
@@ -154,9 +154,9 @@ static async Task RunTcpAsync(TcpServer server, CancellationToken ct, WebApplica
     }
 }
 
-static string PaymentCondition(Edison.Common.Models.ReservationState state) => state switch
+static string PaymentCondition(Edison.Common.Models.ReservationState state, int? reservedPrice) => state switch
 {
-    Edison.Common.Models.ReservationState.Confirmed  => "Pago pendiente",
+    Edison.Common.Models.ReservationState.Confirmed  => reservedPrice.HasValue ? "Pago pendiente" : "Sin precio reservado",
     Edison.Common.Models.ReservationState.Sold       => "Pago completado",
     Edison.Common.Models.ReservationState.Pending    => "Sin confirmar",
     _                                                => "No aplica"
