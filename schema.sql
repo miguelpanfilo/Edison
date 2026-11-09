@@ -40,6 +40,15 @@ CREATE TABLE IF NOT EXISTS Ventas (
     UNIQUE KEY uq_ventas_payment (PaymentId)
 );
 
+CREATE TABLE IF NOT EXISTS AuthorizedAttempts (
+    AttemptId CHAR(36) PRIMARY KEY,
+    ReservationId CHAR(36) NOT NULL,
+    RequestingUsername VARCHAR(100) NOT NULL,
+    AuthorizedAmount INT NOT NULL,
+    AuthorizedAt DATETIME NOT NULL,
+    UNIQUE KEY uq_reservation_attempt (ReservationId)
+);
+
 CREATE TABLE IF NOT EXISTS Historial (
     Id INT AUTO_INCREMENT PRIMARY KEY,
     Username VARCHAR(100) NOT NULL,
