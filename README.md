@@ -6,7 +6,7 @@ Aplicación cliente-servidor TCP en .NET 8.0 para gestión de modelos de vehícu
 
 ## Requisitos
 
-- **.NET 8.0 Runtime** instalado en la máquina ([descargar](https://dotnet.microsoft.com/en-us/download/dotnet/8.0))
+- **SDK de .NET 8.0** para ejecutar el servidor desde el código fuente, o **Runtime de .NET 8.0** para usar los ejecutables publicados ([descargar](https://dotnet.microsoft.com/en-us/download/dotnet/8.0))
 - Conexión de red entre el equipo servidor y los clientes (puede ser la misma máquina con `127.0.0.1`)
 - **MySQL 8** para el servidor. Lo más simple es usar el contenedor `mysql` de Docker Compose (ver [Base de datos y RabbitMQ](#base-de-datos-y-rabbitmq))
 - **RabbitMQ 4** para publicar los eventos del servidor. Lo más simple es usar el contenedor `rabbitmq` de Docker Compose (ver [RabbitMQ](#rabbitmq))
@@ -210,7 +210,7 @@ Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP co
 
 ## Ejecución
 
-Para ejecutar las aplicaciones con Docker, ver [Docker](#docker). Esta sección explica cómo usar los ejecutables de `publish/`.
+Para ejecutar las aplicaciones con Docker, ver [Docker](#docker). Estos pasos ejecutan el servidor desde el código fuente y usan el cliente de `publish/`.
 
 ### Base de datos y RabbitMQ
 
@@ -224,11 +224,14 @@ La base queda disponible en `127.0.0.1:3307` y RabbitMQ en `127.0.0.1:5672`, con
 
 ### Windows
 
-1. Abrir una terminal de PowerShell en `publish/windows/Edison.Server/`, definir las variables de la base de datos y de RabbitMQ y ejecutar el servidor:
+1. Abrí PowerShell en la raíz del repositorio, definí las variables y ejecutá el servidor:
    ```powershell
    $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_NAME="edison"; $env:DB_USER="edison"; $env:DB_PASSWORD="edison_dev"
    $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
-   .\Edison.Server.exe
+   $env:EDISON_JWT_CLAVE = "edison-clave-desarrollo-32bytes!!"
+   $env:EDISON_JWT_EMISOR = "edison-principal"
+   $env:EDISON_JWT_DESTINATARIO = "edison-servicios"
+   dotnet run --project Edison.Server --no-launch-profile
    ```
 2. Abrir otra terminal en `publish/windows/Edison.Client/` y ejecutar:
    ```powershell
@@ -237,16 +240,22 @@ La base queda disponible en `127.0.0.1:3307` y RabbitMQ en `127.0.0.1:5672`, con
 
 ### macOS
 
-1. Abrir una terminal en `publish/mac/Edison.Server/` y ejecutar:
+1. Abrí una terminal en la raíz del repositorio y ejecutá:
    ```bash
-   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev ./Edison.Server
+   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev \
+   RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev \
+   EDISON_JWT_CLAVE='edison-clave-desarrollo-32bytes!!' \
+   EDISON_JWT_EMISOR=edison-principal EDISON_JWT_DESTINATARIO=edison-servicios \
+   dotnet run --project Edison.Server --no-launch-profile
    ```
 2. Abrir otra terminal en `publish/mac/Edison.Client/` y ejecutar:
    ```bash
    ./Edison.Client
    ```
 
-El resto de las variables (puerto, carpetas, tiempo de confirmación, datos de prueba) son opcionales y usan los valores por defecto de las tablas de configuración. Las carpetas de imágenes y comprobantes se crean en la carpeta desde la que se ejecuta el servidor. El cliente se conecta por defecto a `127.0.0.1:5000`; si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP`.
+Desde la misma máquina, la API REST está disponible en `http://localhost:5001`.
+
+El resto de las variables (puertos, carpetas, tiempo de confirmación, datos de prueba) son opcionales y usan los valores por defecto de las tablas de configuración. Las carpetas de imágenes y comprobantes se crean en la carpeta desde la que se ejecuta el servidor. El cliente se conecta por defecto a `127.0.0.1:5000`; si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP`.
 
 ### Cerrar el servidor
 
@@ -316,12 +325,12 @@ docker compose down -v
 |---|---|---|
 | `mysql` | `server.env.variables` (+ `server.env`) | `3307` |
 | `rabbitmq` | — (ver [RabbitMQ](#rabbitmq)) | `5672`, `15672` |
-| `server` | `server.env.variables` (+ `server.env`) | `5000` |
+| `server` | `server.env.variables` (+ `server.env`) | `5000` (TCP), `5001` (REST) |
 | `client` | `client.env.variables` (+ `client.env`) | — |
 
 ### Configuración local y datos de prueba
 
-Los archivos `server.env` y `client.env` redefinen valores sin modificar los archivos versionados (ver [Credenciales de la base de datos](#credenciales-de-la-base-de-datos)). Sus valores tienen prioridad sobre los de `.env.variables`.
+Los archivos `server.env` y `client.env` redefinen valores sin modificar los archivos versionados (ver [Archivos de configuración y credenciales](#archivos-de-configuración-y-credenciales)). Sus valores tienen prioridad sobre los de `.env.variables`.
 
 Por ejemplo, para iniciar el servidor con datos de prueba y con más tiempo para cancelar una reserva pendiente antes de que se resuelva, `server.env` contiene:
 
@@ -469,5 +478,5 @@ docker build -t edison-client -f Edison.Client/Dockerfile .
 Para ejecutar el servidor sin Docker Compose, MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
 
 ```powershell
-docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 edison-server
+docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 -p 5001:5001 edison-server
 ```
