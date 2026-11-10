@@ -563,11 +563,45 @@ La venta no genera un evento de reserva aparte: el evento `venta.registrada` es 
 
 `reserved_units` de los vehículos no se versiona (lo actualizan los triggers de reservas sin cambiar `Version`), por lo que estadísticas cuenta las reservas confirmadas a partir de las reservas y no de ese campo.
 
+#### Servidor de estadísticas: estado en JSON
+
+El servidor de estadísticas (`Edison.Statistics`) no tiene base de datos. Guarda su estado en un archivo JSON propio, dentro del volumen `statistics-data`.
+
+| Variable | Uso | Valor en `statistics.env.variables` |
+|---|---|---|
+| `EDISON_PRINCIPAL_GRPC` | Dirección gRPC del principal, para pedir el snapshot | `http://server:5002` |
+| `EDISON_CLAVE_INTERNA` | Clave enviada en `x-internal-key`; la misma del principal | `edison-clave-interna-dev` |
+| `EDISON_ESTADISTICAS_ARCHIVO` | Ruta del archivo de estado | `/app/datos/estadisticas.json` |
+| `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Conexión al broker | Los mismos del principal |
+
+**Arranque.**
+
+1. Declara sus colas (`estadisticas.ventas`, `estadisticas.reservas`, `estadisticas.vehiculos`) y sus bindings. Desde ese momento todo evento publicado queda guardado en las colas. Si RabbitMQ no responde, reintenta cada 5 s.
+2. Si el archivo **no existe**, pide el snapshot al principal (reintenta cada 5 s si está caído), lo guarda en el archivo y recién después queda listo para procesar eventos.
+3. Si el archivo **existe y es válido**, lo carga y **no pide snapshot**: arranca aunque el principal esté caído.
+4. Si el archivo **existe pero está dañado o no se puede leer** (JSON inválido, archivo vacío, secciones faltantes, permisos), muestra el motivo y termina con código 1 sin consumir eventos. No lo reemplaza por un estado vacío ni pide otro snapshot: los mensajes pendientes quedan en las colas sin ACK. Si está dañado, indica la reconstrucción; si es un problema de permisos, el archivo está sano y alcanza con corregir los permisos y reiniciar.
+
+**Contenido del archivo.** Vehículos, reservas y ventas con sus versiones (las mismas del snapshot y de `EntityVersion`), la fecha del snapshot y los `eventId` ya procesados. El estado y los `eventId` están en el mismo archivo, así que se guardan juntos: no puede quedar registrado el efecto de un evento sin su `eventId`, ni al revés.
+
+**Escritura segura.** Cada guardado escribe `estadisticas.json.tmp`, lo baja a disco y lo renombra sobre `estadisticas.json`. El renombrado reemplaza el archivo en un solo paso: si el proceso muere a mitad de la escritura, queda el archivo anterior completo y un `.tmp` que se ignora (y se pisa en el próximo guardado). Las lecturas y escrituras pasan de a una por un lock. Si un guardado falla, el servicio deja de aceptar cambios hasta reiniciarse, porque la memoria ya no coincide con el archivo.
+
+**Reconstrucción del estado de estadísticas.** Solo si el archivo está dañado y se quiere volver a generar desde el principal:
+
+```powershell
+docker compose stop statistics
+# Guardar el archivo dañado para analizarlo, en vez de borrarlo
+docker compose run --rm --no-deps --entrypoint sh statistics -c 'mv /app/datos/estadisticas.json /app/datos/estadisticas.json.danado-$(date +%Y%m%d%H%M%S)'
+docker compose up -d statistics
+```
+
+Con el archivo movido, el servicio arranca como la primera vez: declara las colas, pide un snapshot nuevo y lo guarda. Los eventos que siguen en las colas se concilian con las reglas de versión de la tabla anterior, así que no se cuentan dos veces.
+
 ### Construir las imágenes por separado
 
 ```bash
 docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
+docker build -t edison-statistics -f Edison.Statistics/Dockerfile .
 ```
 
 Para ejecutar el servidor sin Docker Compose, MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
