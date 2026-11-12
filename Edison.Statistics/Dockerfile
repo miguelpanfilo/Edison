@@ -8,7 +8,7 @@ RUN dotnet publish ./Edison.Statistics/Edison.Statistics.csproj \
     --configuration Release \
     --output /app/publish
 
-FROM mcr.microsoft.com/dotnet/runtime:8.0
+FROM mcr.microsoft.com/dotnet/aspnet:8.0
 
 WORKDIR /app
 

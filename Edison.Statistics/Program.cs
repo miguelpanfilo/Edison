@@ -2,11 +2,13 @@ using System.Runtime.InteropServices;
 using Edison.Common.Events;
 using Edison.Messaging;
 using Edison.Statistics.Configuration;
+using Edison.Statistics.Grpc;
 using Edison.Statistics.Messaging;
 using Edison.Statistics.Persistence;
 using Edison.Statistics.Projections;
 using Edison.Statistics.Snapshot;
 using Grpc.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using RabbitMQ.Client;
 
 TimeSpan retryDelay = TimeSpan.FromSeconds(5);
@@ -131,11 +133,40 @@ try
     var sales = new EventConsumer<SaleEventPayload>(host, port, user, password,
         StatisticsQueues.Sales, "edison-estadisticas-ventas", handler.HandleSaleAsync);
 
+    WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+    builder.WebHost.ConfigureKestrel(opts =>
+        opts.ListenAnyIP(StatisticsConfig.GrpcPort, listen => listen.Protocols = HttpProtocols.Http2));
+    builder.Logging.SetMinimumLevel(LogLevel.Warning);
+    builder.Services.AddSingleton(store);
+    builder.Services.AddSingleton(notifier);
+    builder.Services.AddGrpc();
+    await using WebApplication app = builder.Build();
+    app.MapGrpcService<StatisticsGrpcService>();
+
+    try
+    {
+        await app.StartAsync(shutdown.Token);
+    }
+    catch (IOException ex)
+    {
+        Console.Error.WriteLine($"Error: no se pudo abrir el puerto gRPC {StatisticsConfig.GrpcPort}: {ex.Message.TrimEnd('.')}.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    Console.WriteLine($"gRPC de estadísticas escuchando en http://0.0.0.0:{StatisticsConfig.GrpcPort}.");
+
     Console.WriteLine("Servidor de estadísticas listo. Ctrl+C para cerrar.");
-    await Task.WhenAll(
-        vehicles.RunAsync(shutdown.Token),
-        reservations.RunAsync(shutdown.Token),
-        sales.RunAsync(shutdown.Token));
+    try
+    {
+        await Task.WhenAll(
+            vehicles.RunAsync(shutdown.Token),
+            reservations.RunAsync(shutdown.Token),
+            sales.RunAsync(shutdown.Token));
+    }
+    finally
+    {
+        await app.StopAsync();
+    }
 }
 catch (Exception ex) when (ex is OperationCanceledException or RpcException && shutdown.IsCancellationRequested)
 {
