@@ -82,7 +82,6 @@ public class SnapshotRepository : ISnapshotRepository
         return reservations;
     }
 
-    // Sold es un estado final, así que la versión actual de la reserva es la misma que lleva el evento de venta.
     private static async Task<List<SnapshotSale>> ReadSalesAsync(MySqlConnection conn, MySqlTransaction tx)
     {
         await using MySqlCommand cmd = conn.CreateCommand();

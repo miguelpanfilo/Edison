@@ -9,7 +9,6 @@ public class EventConsumer<TPayload>
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
 
-    // Same arguments as rabbitmq/definitions.json; dead-letter and delivery-limit come from broker policies.
     private static readonly Dictionary<string, object?> QueueArguments = new() { { "x-queue-type", "quorum" } };
 
     private readonly ConnectionFactory _factory;
@@ -93,7 +92,6 @@ public class EventConsumer<TPayload>
         }
         catch (JsonException ex)
         {
-            // Retrying cannot fix a message that breaks the contract: it goes straight to the dead-letter queue.
             Console.WriteLine($"Mensaje {delivery.BasicProperties.MessageId} inválido en '{_queue}': {ex.Message.TrimEnd('.')}. Se envía a la cola de errores.");
             await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false);
             return;
@@ -105,12 +103,10 @@ public class EventConsumer<TPayload>
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Without an ack the broker redelivers the message after the channel closes.
             return;
         }
         catch (Exception ex)
         {
-            // The queue counts the redelivery; after its delivery-limit the broker moves the message to the dead-letter queue.
             Console.WriteLine($"Error al procesar el evento {message.EventId} ({message.EventType}) de '{_queue}': {ex.Message.TrimEnd('.')}. Se reintenta.");
             await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: true);
             return;

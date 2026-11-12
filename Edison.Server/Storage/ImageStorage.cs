@@ -12,7 +12,7 @@ public class ImageStorage : IImageStorage
         Directory.CreateDirectory(_folder);
     }
 
-    // El name y la extensión vienen del cliente: se limpian para que el file quede dentro de la folder.
+    // el nombre y la extension los manda el cliente, se limpian para que no se salga de la carpeta
     public string PathFor(string modelName, string extension)
     {
         string ext = extension.StartsWith('.') ? extension : "." + extension;

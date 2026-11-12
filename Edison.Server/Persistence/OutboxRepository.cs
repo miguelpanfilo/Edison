@@ -18,7 +18,6 @@ public class OutboxRepository : IOutboxRepository
         _db = db;
     }
 
-    // Uses the caller's connection and transaction so the event is saved or discarded together with the business change.
     public async Task AddAsync<TPayload>(MySqlConnection connection, MySqlTransaction transaction, string exchange, EventMessage<TPayload> message)
     {
         byte[] body = EventCodec.Serialize(message);
