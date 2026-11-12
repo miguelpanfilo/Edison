@@ -105,7 +105,6 @@ try
         Console.WriteLine($"Estado inicial guardado en '{store.FilePath}'. {Summary(state)}");
     }
 
-    // The initial state is on disk: only now can pending events be processed.
     Console.WriteLine("Servidor de estadísticas listo. Ctrl+C para cerrar.");
     await Task.Delay(Timeout.Infinite, shutdown.Token);
 }

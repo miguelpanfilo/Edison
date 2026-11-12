@@ -2,8 +2,6 @@ using Edison.Common.Models;
 
 namespace Edison.Statistics.Persistence;
 
-// Everything the service keeps on disk. Entities and processed event ids live in the same file,
-// so a single atomic write records an event's effect together with its deduplication.
 public class StatisticsState
 {
     public required int ContractVersion { get; set; }

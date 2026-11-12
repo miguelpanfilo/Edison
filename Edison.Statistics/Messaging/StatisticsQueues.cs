@@ -9,7 +9,6 @@ public static class StatisticsQueues
     public const string Reservations = "estadisticas.reservas";
     public const string Vehicles = "estadisticas.vehiculos";
 
-    // Same arguments as rabbitmq/definitions.json; dead-letter and delivery-limit come from broker policies.
     private static readonly Dictionary<string, object?> QueueArguments = new() { { "x-queue-type", "quorum" } };
 
     private static readonly (string Queue, string Exchange)[] Bindings =
@@ -19,8 +18,6 @@ public static class StatisticsQueues
         (Vehicles, EventExchanges.Vehicles)
     };
 
-    // Must finish before asking for the snapshot: from here on, every event published after the
-    // snapshot is kept in the queues until the service consumes it.
     public static async Task DeclareAsync(ConnectionFactory factory, CancellationToken cancellationToken)
     {
         await using IConnection connection = await factory.CreateConnectionAsync(cancellationToken);
