@@ -28,21 +28,20 @@ public class JsonStatisticsStore
 
     public string FilePath => _path;
 
-    // Returns null only when the file does not exist. A file that exists but cannot be read or
-    // validated is an error: treating it as missing would replace the history with a new snapshot.
     public async Task<StatisticsState?> LoadAsync()
     {
         await _lock.WaitAsync();
         try
         {
-            if (!File.Exists(_path))
-                return null;
-
             StatisticsState? state;
             try
             {
                 await using FileStream stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 state = await JsonSerializer.DeserializeAsync<StatisticsState>(stream, Options);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return null;
             }
             catch (JsonException ex)
             {
@@ -80,7 +79,6 @@ public class JsonStatisticsStore
         }
     }
 
-    // Applies an event and records its id in a single write. Returns false if the event was already processed.
     public async Task<bool> UpdateAsync(Guid eventId, Action<StatisticsState> apply)
     {
         await _lock.WaitAsync();
@@ -98,7 +96,6 @@ public class JsonStatisticsStore
             }
             catch
             {
-                // The memory now differs from the file: stop accepting work until a restart reloads the file.
                 _failed = true;
                 throw;
             }
@@ -130,8 +127,6 @@ public class JsonStatisticsStore
         return _state ?? throw new InvalidOperationException("El estado de estadísticas no fue cargado.");
     }
 
-    // Writes a temporary file, flushes it to disk and renames it over the real one. The rename replaces
-    // the file in one step, so a crash leaves either the previous version or the new one, never a partial file.
     private async Task WriteAsync(StatisticsState state)
     {
         byte[] content = JsonSerializer.SerializeToUtf8Bytes(state, Options);
