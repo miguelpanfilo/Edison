@@ -335,6 +335,7 @@ docker compose down -v
 | `rabbitmq` | — (ver [RabbitMQ](#rabbitmq)) | `5672`, `15672` |
 | `server` | `server.env.variables` (+ `server.env`) | `5000` (TCP), `5001` (REST), `5002` (gRPC) |
 | `client` | `client.env.variables` (+ `client.env`) | — |
+| `statistics` | `statistics.env.variables` (+ `statistics.env`) | `5003` (gRPC) |
 
 ### Configuración local y datos de prueba
 
@@ -572,6 +573,7 @@ El servidor de estadísticas (`Edison.Statistics`) no tiene base de datos. Guard
 | `EDISON_PRINCIPAL_GRPC` | Dirección gRPC del principal, para pedir el snapshot | `http://server:5002` |
 | `EDISON_CLAVE_INTERNA` | Clave enviada en `x-internal-key`; la misma del principal | `edison-clave-interna-dev` |
 | `EDISON_ESTADISTICAS_ARCHIVO` | Ruta del archivo de estado | `/app/datos/estadisticas.json` |
+| `EDISON_ESTADISTICAS_PUERTO_GRPC` | Puerto de las consultas gRPC de estadísticas | `5003` |
 | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Conexión al broker | Los mismos del principal |
 
 **Arranque.**
@@ -616,15 +618,39 @@ Con el estado inicial guardado, el servicio consume las tres colas con `EventCon
 | Reservas confirmadas | Reservas en estado confirmada sin venta asociada. Una cancelación de una reserva pendiente no las modifica |
 | Ventas | Cantidad de ventas registradas |
 | Facturación | Suma de los importes de las ventas, guardados al vender: un cambio de precio posterior no la modifica |
-| Ranking | Todos los modelos (también los dados de baja), ordenados por cantidad de ventas, luego facturación y luego nombre |
+| Ranking | Todos los modelos (también los dados de baja), ordenados por cantidad de ventas y, si empatan, por nombre |
 
-Cada cambio aplicado genera un aviso interno (`StatisticsChangeNotifier`) con las estadísticas del modelo y las generales, al que se suscribe el streaming. Por ahora el servicio lo muestra en consola:
+Cada cambio aplicado genera un aviso interno (`StatisticsChangeNotifier`) con las estadísticas del modelo y las generales, al que se suscribe el streaming. El servicio también lo muestra en consola:
 
 ```
 Evento venta.registrada aplicado. Volt S: 2 confirmadas, 1 ventas, facturado 28000. Total: 2 confirmadas, 1 ventas, facturado 28000.
 ```
 
 **Error al guardar.** Si el archivo no se puede escribir (permisos, disco), el servicio se detiene sin `ack` y termina con código 1. El mensaje queda en la cola para el próximo arranque: reintentarlo no arreglaría el archivo y, al superar el límite de entregas, lo mandaría a la DLQ.
+
+#### Servidor de estadísticas: consultas gRPC
+
+Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en `protos/statistics.proto`) en el puerto `EDISON_ESTADISTICAS_PUERTO_GRPC` (`5003`), en paralelo con el consumo de eventos. No pide autenticación: la letra no exige login para el cliente administrativo, así que se asume que el puerto solo es accesible desde la red del sistema.
+
+| Método | Pedido | Respuesta |
+|---|---|---|
+| `GetGeneral` | `model_name`, `from`, `to` (los tres opcionales) | Confirmadas, cantidad de ventas, facturación, ranking y la lista de ventas que cumplen el filtro |
+| `GetModel` | `model_name` | Estadísticas del modelo: activo, confirmadas, ventas y facturación |
+| `WatchModel` | `model_name` | Stream: el estado actual del modelo y después uno nuevo por cada cambio |
+
+**Filtros de `GetGeneral`.**
+
+- Sin filtros devuelve todo el histórico.
+- `from` y `to` son `google.protobuf.Timestamp`, es decir, instantes en UTC. Se comparan con la fecha de cada venta (`soldAt`) y **los dos extremos son inclusivos**: una venta exactamente en `from` o en `to` entra. Las fechas de la respuesta también van en UTC; el cliente las convierte a su zona (el sistema usa `America/Montevideo`, UTC−3). Por ejemplo, para "todo el 5/11 en Montevideo": `from = 2026-11-05T00:00:00-03:00`, `to = 2026-11-05T23:59:59-03:00`.
+- Si `from` es posterior a `to` responde `InvalidArgument`. Con uno solo de los dos, el otro lado queda abierto.
+- El modelo y las fechas filtran **solo ventas y facturación**. Las confirmadas son siempre las actuales: no tienen fecha de venta ni se reconstruye un total histórico de confirmaciones.
+- Los importes son los de cada venta, nunca el precio actual del vehículo.
+
+**Modelos.** Un modelo que no existe ni tiene ventas responde `NotFound`; un nombre vacío en `GetModel`/`WatchModel` responde `InvalidArgument`. Los modelos dados de baja se pueden consultar y seguir (`is_active: false`). `is_active` viene vacío solo si el modelo aparece en ventas pero no hay datos del vehículo.
+
+**Streaming (`WatchModel`).** El servicio se suscribe al aviso interno antes de leer el estado inicial, así no se pierde un cambio que llegue en el medio. Cada mensaje lleva el estado completo del modelo, leído en el momento de enviarlo: si llegan varios cambios seguidos se puede mandar solo el último, y no se repite un estado igual al anterior. Los cambios de otros modelos no se envían. El stream termina cuando el cliente cancela, cuando vence su deadline o si se corta la conexión; en todos los casos se libera la suscripción (la consola muestra `Suscripciones activas: N`). Si el servicio se cierra, los streams abiertos terminan con `Unavailable`.
+
+**Límites.** La respuesta de `GetGeneral` incluye la lista de ventas y viaja en un solo mensaje, que el cliente gRPC acepta hasta 4 MB por defecto (unas 20.000 ventas). Para más ventas habría que paginar o subir `MaxReceiveMessageSize` en el cliente.
 
 ### Construir las imágenes por separado
 
