@@ -34,6 +34,7 @@ JwtService jwtService = new JwtService();
 DatabaseConnection restDb = new DatabaseConnection(ServerConfig.DbConnectionString);
 IAuthService authService = new AuthService(new UserRepository(restDb));
 DatabaseConnection grpcDb = new DatabaseConnection(ServerConfig.DbConnectionString);
+ISnapshotRepository snapshotRepo = new SnapshotRepository(grpcDb);
 IAuthorizationRepository authorizationRepo = new AuthorizationRepository(grpcDb);
 
 IOutboxRepository outboxRepo = new OutboxRepository(restDb);
@@ -70,12 +71,14 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddSingleton<ISnapshotRepository>(snapshotRepo);
 builder.Services.AddSingleton<IAuthorizationRepository>(authorizationRepo);
 builder.Services.AddGrpc();
 
 WebApplication app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapGrpcService<SnapshotGrpcService>();
 app.MapGrpcService<PaymentsGrpcService>();
 
 app.MapPost("/auth/login", async (LoginRequest req) =>

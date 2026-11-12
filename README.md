@@ -529,6 +529,40 @@ docker exec edison-rabbitmq gosu rabbitmq rabbitmqctl list_policies
 
 **Reprocesar un mensaje.** Una vez corregida la causa, copiar el payload y el `message_id` del mensaje desde **Get messages** y publicarlo de nuevo desde **Exchanges** → exchange de origen (el `exchange` de `x-death`) → **Publish message**, con la propiedad `message_id` igual al `eventId` y `delivery_mode` = 2. Después, sacarlo de la DLQ con **Get messages** y *Ack Mode* en **Ack message requeue false**. Como conserva el `eventId`, si ya se había procesado el consumidor lo descarta.
 
+#### Carga inicial de estadísticas (snapshot)
+
+El servidor de estadísticas no tiene acceso a MySQL. Para conocer los datos anteriores a su primer evento pide al principal una copia del catálogo, las reservas y las ventas. El contrato está en `protos/snapshot.proto`, compartido por los dos servicios.
+
+La copia se pide con `Snapshot.GetSnapshot` en el puerto gRPC del principal (`EDISON_PUERTO_GRPC`, `5002` por defecto). Igual que el servicio de pagos, estadísticas se autentica enviando `EDISON_CLAVE_INTERNA` en el header `x-internal-key`; sin la clave o con una clave distinta, el principal responde `Unauthenticated`.
+
+| Sección | Contenido |
+|---|---|
+| `vehicles` | Todos los modelos, también los dados de baja (`is_active = false`), con su `version` |
+| `reservations` | Todas las reservas, en cualquier estado, con su `version`. `reserved_price` falta en las reservas anteriores a la migración 001, cuyo precio histórico no se puede recuperar |
+| `sales` | Todas las ventas, con el nombre y la descripción del vehículo al momento de vender y `reservation_version`, la versión de la reserva después de la venta |
+
+`contract_version` es el mismo `ContractVersion` de los eventos y `version` es el mismo valor que viaja como `EntityVersion`, así que la copia y los eventos se comparan directamente.
+
+**Lectura consistente.** El principal lee las tres tablas en una sola transacción `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY`: las tres consultas ven la base tal como estaba al comenzar la transacción, aunque mientras tanto se confirmen reservas o ventas. Las lecturas no bloquean filas, así que la copia no frena la operación del sistema. Una venta aparece en la copia junto con su reserva en estado vendida, o no aparece ninguna de las dos.
+
+**Frontera temporal.** La copia representa la base en el instante `taken_at`. Lo que se confirmó después no está en la copia, pero sí en las colas de estadísticas: son durables y existen desde que arranca RabbitMQ, así que acumulan los eventos aunque el servicio todavía no consuma. Por eso estadísticas pide la copia y recién después empieza a consumir, sin perder eventos.
+
+**Conciliación de eventos acumulados.** Al consumir, algunos eventos ya están reflejados en la copia y otros no. Estadísticas los aplica con estas reglas:
+
+| Evento | Regla |
+|---|---|
+| Vehículo o reserva | Se aplica solo si `EntityVersion` es mayor que la versión guardada; si no, se descarta. El payload trae el estado completo, así que un evento viejo que llega tarde no pisa uno más nuevo |
+| Venta | Se identifica por `saleId`. Si ya existe se descarta; si no, se agrega y la reserva pasa a vendida con versión `ReservationVersion`, si es mayor que la guardada |
+
+Una venta confirmada durante la lectura termina igual en los dos casos posibles:
+
+- Si se confirmó antes de que empezara la lectura, la copia ya trae la venta y la reserva vendida; el evento llega después y se descarta por `saleId`.
+- Si se confirmó después, la copia trae la reserva confirmada con versión *n* y sin venta; el evento trae `ReservationVersion` *n + 1*, agrega la venta y pasa la reserva a vendida.
+
+La venta no genera un evento de reserva aparte: el evento `venta.registrada` es el que cambia el estado de la reserva en estadísticas.
+
+`reserved_units` de los vehículos no se versiona (lo actualizan los triggers de reservas sin cambiar `Version`), por lo que estadísticas cuenta las reservas confirmadas a partir de las reservas y no de ese campo.
+
 ### Construir las imágenes por separado
 
 ```bash
