@@ -41,6 +41,22 @@ services:
     depends_on:
       - server
 
+  statistics:
+    image: edison-statistics
+    container_name: edison-statistics
+    build:
+      context: .
+      dockerfile: Edison.Statistics/Dockerfile
+    env_file:
+      - statistics.env.variables
+      - path: statistics.env
+        required: false
+    volumes:
+      - statistics-data:/app/datos
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
   mysql:
     image: mysql:8.0
     env_file:
@@ -78,3 +94,4 @@ services:
 volumes:
   mysql-data:
   rabbitmq-data:
+  statistics-data:

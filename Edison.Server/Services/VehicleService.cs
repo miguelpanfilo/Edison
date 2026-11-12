@@ -116,8 +116,7 @@ public class VehicleService : IVehicleService
             return StatusCode.Ok;
         }
 
-        // A reservation can change stock after the callback validated it.
-        // The SQL condition rejects that write; this read only selects the response.
+        // si entra una reserva despues del callback el UPDATE no pasa, esto es solo para saber que responder
         VehicleDto? current = await _vehicleRepository.GetByNameAsync(modelName);
         if (current == null || !current.IsActive)
             return StatusCode.NotFound;

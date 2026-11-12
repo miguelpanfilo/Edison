@@ -14,7 +14,6 @@ public class OutboxPublisher
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan PublishTimeout = TimeSpan.FromSeconds(10);
 
-    // Tracking makes BasicPublishAsync wait for the broker's ack and fail on nack or basic.return.
     private static readonly CreateChannelOptions ConfirmedChannel =
         new(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true);
 
@@ -85,7 +84,6 @@ public class OutboxPublisher
                 }
                 catch (DbException ex)
                 {
-                    // The database is down, not the broker: keep the RabbitMQ connection and retry.
                     Console.WriteLine($"Publicador de eventos sin acceso a la base: {ex.Message.TrimEnd('.')}. Reintento en {RetryDelay.TotalSeconds} s.");
                     await Task.Delay(RetryDelay, cancellationToken);
                 }
@@ -129,7 +127,6 @@ public class OutboxPublisher
         }
         catch (OperationInterruptedException ex) when (connection.IsOpen)
         {
-            // The broker closed only the channel (for example, the exchange does not exist); the next message gets a new one.
             await RecordFailureAsync(message, ex.ShutdownReason?.ReplyText ?? ex.Message);
             return;
         }
@@ -137,7 +134,6 @@ public class OutboxPublisher
         await _outbox.MarkSentAsync(message.Id, DateTime.Now);
     }
 
-    // The retry is scheduled per event, so a failing event does not hold back the ones after it.
     private async Task RecordFailureAsync(OutboxMessage message, string error)
     {
         await _outbox.RecordFailureAsync(message.Id, error, DateTime.Now + RetryDelay);

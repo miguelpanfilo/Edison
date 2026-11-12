@@ -54,7 +54,6 @@ public class TcpClient
         }
         catch (SocketException)
         {
-            // El socket ya estaba desconectado: el servidor se cayó o la conexión nunca se abrió.
         }
         _stream?.Dispose();
         _socket?.Close();
