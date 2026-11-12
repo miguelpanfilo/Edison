@@ -9,6 +9,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Edison.Common\Edison.Common.csproj" />
+        <ProjectReference Include="..\Edison.Messaging\Edison.Messaging.csproj" />
     </ItemGroup>
 
     <ItemGroup>

@@ -1,12 +1,16 @@
 using System.Runtime.InteropServices;
+using Edison.Common.Events;
+using Edison.Messaging;
 using Edison.Statistics.Configuration;
 using Edison.Statistics.Messaging;
 using Edison.Statistics.Persistence;
+using Edison.Statistics.Projections;
 using Edison.Statistics.Snapshot;
 using Grpc.Core;
 using RabbitMQ.Client;
 
 TimeSpan retryDelay = TimeSpan.FromSeconds(5);
+bool storeFailed = false;
 
 using CancellationTokenSource shutdown = new CancellationTokenSource();
 using PosixSignalRegistration sigint = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
@@ -105,12 +109,39 @@ try
         Console.WriteLine($"Estado inicial guardado en '{store.FilePath}'. {Summary(state)}");
     }
 
+    StatisticsChangeNotifier notifier = new StatisticsChangeNotifier();
+    notifier.Changed += change => Console.WriteLine(
+        $"Evento {change.EventType} aplicado. {change.Model.ModelName}: {change.Model.ConfirmedReservations} confirmadas, " +
+        $"{change.Model.Sales} ventas, facturado {change.Model.Revenue}. Total: {change.General.ConfirmedReservations} confirmadas, " +
+        $"{change.General.TotalSales} ventas, facturado {change.General.TotalRevenue}.");
+
+    StatisticsEventHandler handler = new StatisticsEventHandler(store, notifier, () =>
+    {
+        storeFailed = true;
+        shutdown.Cancel();
+    });
+    string host = StatisticsConfig.RabbitHost;
+    int port = StatisticsConfig.RabbitPort;
+    string user = StatisticsConfig.RabbitUser;
+    string password = StatisticsConfig.RabbitPassword;
+    var vehicles = new EventConsumer<VehicleEventPayload>(host, port, user, password,
+        StatisticsQueues.Vehicles, "edison-estadisticas-vehiculos", handler.HandleVehicleAsync);
+    var reservations = new EventConsumer<ReservationEventPayload>(host, port, user, password,
+        StatisticsQueues.Reservations, "edison-estadisticas-reservas", handler.HandleReservationAsync);
+    var sales = new EventConsumer<SaleEventPayload>(host, port, user, password,
+        StatisticsQueues.Sales, "edison-estadisticas-ventas", handler.HandleSaleAsync);
+
     Console.WriteLine("Servidor de estadísticas listo. Ctrl+C para cerrar.");
-    await Task.Delay(Timeout.Infinite, shutdown.Token);
+    await Task.WhenAll(
+        vehicles.RunAsync(shutdown.Token),
+        reservations.RunAsync(shutdown.Token),
+        sales.RunAsync(shutdown.Token));
 }
 catch (Exception ex) when (ex is OperationCanceledException or RpcException && shutdown.IsCancellationRequested)
 {
 }
+if (storeFailed)
+    Environment.ExitCode = 1;
 Console.WriteLine("Servidor de estadísticas cerrado.");
 
 void Stop(PosixSignalContext context)
