@@ -27,6 +27,16 @@ builder.Services
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = async ctx =>
+            {
+                ctx.HandleResponse();
+                ctx.Response.StatusCode = 401;
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsJsonAsync(new ErrorResponse("unauthorized", "Token ausente, inválido o vencido."));
+            }
+        };
     });
 builder.Services.AddAuthorization();
 
@@ -41,7 +51,7 @@ app.MapPost("/payments", async (PaymentRequest req, HttpContext ctx) =>
 {
     string? username = ctx.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
     if (username is null)
-        return Results.Json(new ErrorResponse("unauthorized", "Token inválido."), statusCode: 401);
+        return Results.Json(new ErrorResponse("unauthorized", "Token ausente, inválido o vencido."), statusCode: 401);
 
     if (req.ReservationId == Guid.Empty || string.IsNullOrWhiteSpace(req.RequestKey) || req.RequestKey.Length > 100)
         return Results.Json(new ErrorResponse("invalid_data", "Datos de entrada inválidos: reservationId requerido, requestKey requerido y de hasta 100 caracteres."), statusCode: 422);

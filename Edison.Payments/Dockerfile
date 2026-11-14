@@ -8,7 +8,7 @@ RUN dotnet publish ./Edison.Payments/Edison.Payments.csproj \
     --configuration Release \
     --output /app/publish
 
-ENV PAYMENTS_PUERTO_REST=5004
+ENV EDISON_PAGOS_PUERTO_REST=5004
 ENV TZ=America/Montevideo
 
 EXPOSE 5004

@@ -12,7 +12,7 @@ public static class PaymentsConfig
 
     static PaymentsConfig()
     {
-        RestPort = ReadInt("PAYMENTS_PUERTO_REST", 5004);
+        RestPort = ReadInt("EDISON_PAGOS_PUERTO_REST", 5004);
         DbConnectionString = BuildDbConnectionString();
         JwtSigningKey = ReadRequired("EDISON_JWT_CLAVE");
         JwtIssuer = ReadString("EDISON_JWT_EMISOR", "edison");
