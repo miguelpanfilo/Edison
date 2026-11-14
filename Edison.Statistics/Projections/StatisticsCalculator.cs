@@ -20,9 +20,9 @@ public static class StatisticsCalculator
         HashSet<Guid> soldReservations = state.Sales.Values.Select(s => s.ReservationId).ToHashSet();
         List<ModelStatistics> ranking = state.Vehicles.Keys
             .Union(state.Sales.Values.Select(s => s.VehicleModelName))
+            .Union(state.Reservations.Values.Select(r => r.VehicleModelName))
             .Select(model => Calculate(state, model, soldReservations))
             .OrderByDescending(m => m.Sales)
-            .ThenByDescending(m => m.Revenue)
             .ThenBy(m => m.ModelName, StringComparer.Ordinal)
             .ToList();
 
