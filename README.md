@@ -596,6 +596,36 @@ docker compose up -d statistics
 
 Con el archivo movido, el servicio arranca como la primera vez: declara las colas, pide un snapshot nuevo y lo guarda. Los eventos que siguen en las colas se concilian con las reglas de versión de la tabla anterior, así que no se cuentan dos veces.
 
+#### Servidor de estadísticas: consumo y cálculo
+
+Con el estado inicial guardado, el servicio consume las tres colas con `EventConsumer` (un consumidor por cola, `prefetch 1`). Cada evento se procesa así:
+
+1. Si su `eventId` ya está en el archivo, se descarta (reentrega o republicación del outbox).
+2. Si no, se aplica con las reglas de conciliación de la carga inicial: vehículos y reservas solo con una `EntityVersion` mayor que la guardada; ventas por `saleId`.
+3. El cambio y el `eventId` se guardan juntos en el archivo (escritura atómica).
+4. Recién después se hace el `ack`. Si el proceso muere entre el guardado y el `ack`, el broker reentrega el mensaje y el paso 1 lo descarta.
+
+**Venta y reserva en colas distintas.** La venta llega por `estadisticas.ventas` y la confirmación de su reserva por `estadisticas.reservas`, sin orden garantizado entre las dos. La venta también pasa la reserva a vendida con versión `ReservationVersion`; si la reserva todavía no existía, la crea con los datos de la venta. Así, una confirmación que llega después tiene una versión menor, se descarta y no revive la reserva.
+
+**Bajas.** `vehiculo.eliminado` deja el modelo con `isActive: false`. Sus reservas y ventas se conservan, así que el modelo sigue apareciendo en el ranking y su facturación histórica sigue contando.
+
+**Estadísticas.** No se guardan contadores: se calculan a partir de las entidades guardadas, por lo que el orden de los eventos no cambia el resultado.
+
+| Dato | Cálculo |
+|---|---|
+| Reservas confirmadas | Reservas en estado confirmada sin venta asociada. Una cancelación de una reserva pendiente no las modifica |
+| Ventas | Cantidad de ventas registradas |
+| Facturación | Suma de los importes de las ventas, guardados al vender: un cambio de precio posterior no la modifica |
+| Ranking | Todos los modelos que aparecen en algún evento (también los dados de baja), ordenados por cantidad de ventas y, si empatan, por nombre |
+
+Cada cambio aplicado genera un aviso interno (`StatisticsChangeNotifier`) con las estadísticas del modelo y las generales, al que se suscribe el streaming. Por ahora el servicio lo muestra en consola:
+
+```
+Evento venta.registrada aplicado. Volt S: 2 confirmadas, 1 ventas, facturado 28000. Total: 2 confirmadas, 1 ventas, facturado 28000.
+```
+
+**Error al guardar.** Si el archivo no se puede escribir (permisos, disco), el servicio se detiene sin `ack` y termina con código 1. El mensaje queda en la cola para el próximo arranque: reintentarlo no arreglaría el archivo y, al superar el límite de entregas, lo mandaría a la DLQ.
+
 ### Construir las imágenes por separado
 
 ```bash
