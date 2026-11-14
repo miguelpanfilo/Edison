@@ -19,7 +19,9 @@ public record StatisticsFilter(string? ModelName, DateTimeOffset? From, DateTime
 public static class StatisticsCalculator
 {
     public static bool ModelExists(StatisticsState state, string modelName) =>
-        state.Vehicles.ContainsKey(modelName) || state.Sales.Values.Any(s => s.VehicleModelName == modelName);
+        state.Vehicles.ContainsKey(modelName)
+        || state.Sales.Values.Any(s => s.VehicleModelName == modelName)
+        || state.Reservations.Values.Any(r => r.VehicleModelName == modelName);
 
     public static ModelStatistics ForModel(StatisticsState state, string modelName) =>
         Calculate(state, modelName, StatisticsFilter.None, SoldReservations(state));
@@ -31,7 +33,9 @@ public static class StatisticsCalculator
         HashSet<Guid> soldReservations = SoldReservations(state);
         IEnumerable<string> models = filter.ModelName != null
             ? new[] { filter.ModelName }
-            : state.Vehicles.Keys.Union(state.Sales.Values.Select(s => s.VehicleModelName));
+            : state.Vehicles.Keys
+                .Union(state.Sales.Values.Select(s => s.VehicleModelName))
+                .Union(state.Reservations.Values.Select(r => r.VehicleModelName));
 
         List<ModelStatistics> ranking = models
             .Select(model => Calculate(state, model, filter, soldReservations))

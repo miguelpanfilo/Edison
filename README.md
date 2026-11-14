@@ -618,7 +618,7 @@ Con el estado inicial guardado, el servicio consume las tres colas con `EventCon
 | Reservas confirmadas | Reservas en estado confirmada sin venta asociada. Una cancelación de una reserva pendiente no las modifica |
 | Ventas | Cantidad de ventas registradas |
 | Facturación | Suma de los importes de las ventas, guardados al vender: un cambio de precio posterior no la modifica |
-| Ranking | Todos los modelos (también los dados de baja), ordenados por cantidad de ventas y, si empatan, por nombre |
+| Ranking | Todos los modelos que aparecen en algún evento (también los dados de baja), ordenados por cantidad de ventas y, si empatan, por nombre |
 
 Cada cambio aplicado genera un aviso interno (`StatisticsChangeNotifier`) con las estadísticas del modelo y las generales, al que se suscribe el streaming. El servicio también lo muestra en consola:
 
