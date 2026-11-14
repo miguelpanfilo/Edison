@@ -8,7 +8,6 @@ namespace Edison.AdminClient.UI;
 public class GeneralMenu
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
-    private static readonly CultureInfo Uruguay = CultureInfo.GetCultureInfo("es-UY");
 
     private readonly Statistics.StatisticsClient _client;
 
@@ -73,7 +72,7 @@ public class GeneralMenu
         Console.WriteLine("\n--- Totales ---");
         Console.WriteLine($"Reservas confirmadas (actuales): {response.ConfirmedReservations}");
         Console.WriteLine($"Ventas: {response.TotalSales}");
-        Console.WriteLine($"Facturación: {Money(response.TotalRevenue)}");
+        Console.WriteLine($"Facturación: {StatisticsFormat.Money(response.TotalRevenue)}");
 
         Console.WriteLine("\n--- Ranking ---");
         if (response.Ranking.Count == 0)
@@ -83,18 +82,13 @@ public class GeneralMenu
             Console.WriteLine($"{"#",3}  {"Modelo",-20} {"Estado",-10} {"Ventas",6} {"Facturación",14} {"Confirmadas",11}");
             int position = 1;
             foreach (ModelStatistics model in response.Ranking)
-                Console.WriteLine($"{position++,3}  {model.ModelName,-20} {Status(model),-10} {model.Sales,6} {Money(model.Revenue),14} {model.ConfirmedReservations,11}");
+                Console.WriteLine($"{position++,3}  {model.ModelName,-20} {StatisticsFormat.Status(model),-10} {model.Sales,6} {StatisticsFormat.Money(model.Revenue),14} {model.ConfirmedReservations,11}");
         }
 
         Console.WriteLine($"\n--- Ventas ({response.Sales.Count}) ---");
         if (response.Sales.Count == 0)
             Console.WriteLine("No hay ventas para el filtro indicado.");
         foreach (Sale sale in response.Sales)
-            Console.WriteLine($"{sale.SoldAt.ToDateTime().ToLocalTime():dd/MM/yyyy HH:mm}  {sale.ModelName,-20} {sale.BuyerUsername,-15} {Money(sale.Amount),12}");
+            Console.WriteLine($"{sale.SoldAt.ToDateTime().ToLocalTime():dd/MM/yyyy HH:mm}  {sale.ModelName,-20} {sale.BuyerUsername,-15} {StatisticsFormat.Money(sale.Amount),12}");
     }
-
-    private static string Status(ModelStatistics model) =>
-        !model.HasIsActive ? "Sin datos" : model.IsActive ? "Activo" : "Inactivo";
-
-    private static string Money(long amount) => $"$ {amount.ToString("N0", Uruguay)}";
 }
