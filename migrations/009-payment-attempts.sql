@@ -6,5 +6,5 @@ CREATE TABLE IF NOT EXISTS PaymentAttempts (
     State TINYINT NOT NULL DEFAULT 0,
     CreatedAt DATETIME NOT NULL,
     AuthorizedAmount INT NULL,
-    UNIQUE KEY uq_payment_request_key (RequestKey)
+    UNIQUE KEY uq_payment_request_key (RequestingUsername, RequestKey)
 );

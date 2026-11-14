@@ -12,10 +12,10 @@ public class PaymentRepository : IPaymentRepository
         _db = db;
     }
 
-    public async Task<PaymentAttemptDto?> GetByRequestKeyAsync(string requestKey)
+    public async Task<PaymentAttemptDto?> GetByRequestKeyAsync(string username, string requestKey)
     {
         await using MySqlConnection conn = await _db.OpenAsync();
-        return await ReadByRequestKeyAsync(conn, requestKey);
+        return await ReadByRequestKeyAsync(conn, username, requestKey);
     }
 
     public async Task<CreateAttemptResult> CreateAsync(
@@ -41,24 +41,23 @@ public class PaymentRepository : IPaymentRepository
         }
         catch (MySqlException ex) when (ex.Number == 1062)
         {
-            PaymentAttemptDto? existing = await ReadByRequestKeyAsync(conn, requestKey);
+            PaymentAttemptDto? existing = await ReadByRequestKeyAsync(conn, username, requestKey);
             if (existing is null)
                 return new CreateAttemptResult(CreateAttemptResultCode.ConflictingRequest, null);
 
-            bool sameContent = existing.ReservationId == reservationId &&
-                string.Equals(existing.RequestingUsername, username, StringComparison.OrdinalIgnoreCase);
-            return sameContent
+            return existing.ReservationId == reservationId
                 ? new CreateAttemptResult(CreateAttemptResultCode.AlreadyExists, existing)
                 : new CreateAttemptResult(CreateAttemptResultCode.ConflictingRequest, null);
         }
     }
 
-    private static async Task<PaymentAttemptDto?> ReadByRequestKeyAsync(MySqlConnection conn, string requestKey)
+    private static async Task<PaymentAttemptDto?> ReadByRequestKeyAsync(MySqlConnection conn, string username, string requestKey)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
             "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount " +
-            "FROM PaymentAttempts WHERE RequestKey = @requestKey";
+            "FROM PaymentAttempts WHERE RequestingUsername = @username AND RequestKey = @requestKey";
+        cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@requestKey", requestKey);
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
