@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+option csharp_namespace = "Edison.Grpc.Statistics";
+
+package statistics;
+
+import "google/protobuf/timestamp.proto";
+
+service Statistics {
+    rpc GetGeneral(GeneralRequest) returns (GeneralResponse);
+    rpc GetModel(ModelRequest) returns (ModelStatistics);
+    rpc WatchModel(ModelRequest) returns (stream ModelStatistics);
+}
+
+message GeneralRequest {
+    string model_name = 1;
+    google.protobuf.Timestamp from = 2;
+    google.protobuf.Timestamp to = 3;
+}
+
+message GeneralResponse {
+    int32 confirmed_reservations = 1;
+    int32 total_sales = 2;
+    int64 total_revenue = 3;
+    repeated ModelStatistics ranking = 4;
+    repeated Sale sales = 5;
+}
+
+message ModelRequest {
+    string model_name = 1;
+}
+
+message ModelStatistics {
+    string model_name = 1;
+    optional bool is_active = 2;
+    int32 confirmed_reservations = 3;
+    int32 sales = 4;
+    int64 revenue = 5;
+}
+
+message Sale {
+    string sale_id = 1;
+    string reservation_id = 2;
+    string model_name = 3;
+    string vehicle_description = 4;
+    string buyer_username = 5;
+    int32 amount = 6;
+    google.protobuf.Timestamp sold_at = 7;
+}

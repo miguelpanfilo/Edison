@@ -9,6 +9,7 @@ public static class StatisticsConfig
     public static readonly string MainServerGrpcUrl;
     public static readonly string InternalApiKey;
     public static readonly string StateFile;
+    public static readonly int GrpcPort;
 
     static StatisticsConfig()
     {
@@ -19,6 +20,7 @@ public static class StatisticsConfig
         MainServerGrpcUrl = ReadString("EDISON_PRINCIPAL_GRPC", "http://localhost:5002");
         InternalApiKey = ReadRequired("EDISON_CLAVE_INTERNA");
         StateFile = ReadString("EDISON_ESTADISTICAS_ARCHIVO", Path.Combine("Estadisticas", "estadisticas.json"));
+        GrpcPort = ReadInt("EDISON_ESTADISTICAS_PUERTO_GRPC", 5003);
     }
 
     private static string ReadRequired(string variable)

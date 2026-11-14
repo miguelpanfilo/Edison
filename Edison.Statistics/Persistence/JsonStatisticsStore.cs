@@ -79,7 +79,7 @@ public class JsonStatisticsStore
         }
     }
 
-    public async Task<bool> UpdateAsync(Guid eventId, Action<StatisticsState> apply)
+    public async Task<bool> UpdateAsync(Guid eventId, Func<StatisticsState, bool> apply)
     {
         await _lock.WaitAsync();
         try
@@ -88,7 +88,7 @@ public class JsonStatisticsStore
             if (state.ProcessedEventIds.Contains(eventId))
                 return false;
 
-            apply(state);
+            bool changed = apply(state);
             state.ProcessedEventIds.Add(eventId);
             try
             {
@@ -99,7 +99,7 @@ public class JsonStatisticsStore
                 _failed = true;
                 throw;
             }
-            return true;
+            return changed;
         }
         finally
         {
