@@ -24,7 +24,7 @@ public class LiveModelMenu
     {
         while (true)
         {
-            List<ModelStatistics>? catalog = await LoadCatalogAsync();
+            List<ModelSummary>? catalog = await LoadCatalogAsync();
             if (catalog == null)
             {
                 Pause();
@@ -41,14 +41,14 @@ public class LiveModelMenu
         }
     }
 
-    private async Task<List<ModelStatistics>?> LoadCatalogAsync()
+    private async Task<List<ModelSummary>?> LoadCatalogAsync()
     {
         try
         {
-            GeneralResponse response = await _client.GetGeneralAsync(
-                new GeneralRequest(),
+            ListModelsResponse response = await _client.ListModelsAsync(
+                new ListModelsRequest(),
                 deadline: DateTime.UtcNow.Add(CallTimeout));
-            return response.Ranking.OrderBy(m => m.ModelName, StringComparer.Ordinal).ToList();
+            return response.Models.ToList();
         }
         catch (RpcException ex)
         {
@@ -57,7 +57,7 @@ public class LiveModelMenu
         }
     }
 
-    private static string? ChooseModel(List<ModelStatistics> catalog)
+    private static string? ChooseModel(List<ModelSummary> catalog)
     {
         Console.WriteLine("\n--- Modelos ---");
         if (catalog.Count == 0)
@@ -83,7 +83,7 @@ public class LiveModelMenu
         }
     }
 
-    private static string Mark(ModelStatistics model) =>
+    private static string Mark(ModelSummary model) =>
         !model.HasIsActive ? " (sin datos del vehículo)" : model.IsActive ? "" : " (inactivo)";
 
     private async Task<bool> WatchAsync(string modelName)

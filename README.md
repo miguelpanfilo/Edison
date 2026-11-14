@@ -639,6 +639,7 @@ Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en 
 | `GetGeneral` | `model_name`, `from`, `to` (los tres opcionales) | Confirmadas, cantidad de ventas, facturación, ranking y la lista de ventas que cumplen el filtro |
 | `GetModel` | `model_name` | Estadísticas del modelo: activo, confirmadas, ventas y facturación |
 | `WatchModel` | `model_name` | Stream: el estado actual del modelo y después uno nuevo por cada cambio |
+| `ListModels` | — | Los modelos conocidos (también los dados de baja), ordenados por nombre, con `is_active`. Es liviano: no trae ventas ni totales |
 
 **Filtros de `GetGeneral`.**
 
@@ -670,7 +671,7 @@ docker compose run --rm --build admin
 
 Se pueden abrir varios clientes administrativos a la vez, cada uno con su propia suscripción.
 
-**1. Ver estadísticas de un modelo en vivo.** Muestra los modelos ordenados por nombre, sacados del ranking de `GetGeneral`, así que incluye los dados de baja, marcados `(inactivo)`. Al elegir uno se abre un `WatchModel`: la pantalla muestra estado, reservas confirmadas, ventas y facturación, y se redibuja sola con cada cambio, sin volver a consultar.
+**1. Ver estadísticas de un modelo en vivo.** Muestra los modelos que devuelve `ListModels`, ordenados por nombre; incluye los dados de baja, marcados `(inactivo)`. Al elegir uno se abre un `WatchModel`: la pantalla muestra estado, reservas confirmadas, ventas y facturación, y se redibuja sola con cada cambio, sin volver a consultar.
 
 - Enter: cambia de modelo. La suscripción anterior se cancela y el cliente espera a que termine antes de abrir la nueva, así una actualización del modelo anterior ya no se muestra.
 - `0` + Enter: vuelve al menú y cancela la suscripción.
