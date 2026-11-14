@@ -2,7 +2,7 @@ namespace Edison.Payments.Persistence.Interfaces;
 
 public interface IPaymentRepository
 {
-    Task<PaymentAttemptDto?> GetByRequestKeyAsync(string requestKey);
+    Task<PaymentAttemptDto?> GetByRequestKeyAsync(string username, string requestKey);
     Task<CreateAttemptResult> CreateAsync(Guid attemptId, string requestKey, Guid reservationId, string username);
 }
 
