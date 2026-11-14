@@ -53,6 +53,8 @@ services:
         required: false
     volumes:
       - statistics-data:/app/datos
+    ports:
+      - "5003:5003"
     depends_on:
       rabbitmq:
         condition: service_healthy
