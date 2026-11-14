@@ -59,6 +59,22 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  payments:
+    image: edison-payments
+    container_name: edison-payments
+    build:
+      context: .
+      dockerfile: Edison.Payments/Dockerfile
+    env_file:
+      - payments.env.variables
+      - path: payments.env
+        required: false
+    ports:
+      - "5004:5004"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   mysql:
     image: mysql:8.0
     env_file:

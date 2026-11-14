@@ -336,6 +336,7 @@ docker compose down -v
 | `server` | `server.env.variables` (+ `server.env`) | `5000` (TCP), `5001` (REST), `5002` (gRPC) |
 | `client` | `client.env.variables` (+ `client.env`) | — |
 | `statistics` | `statistics.env.variables` (+ `statistics.env`) | `5003` (gRPC) |
+| `payments` | `payments.env.variables` (+ `payments.env`) | `5004` (REST) |
 
 ### Configuración local y datos de prueba
 
@@ -652,12 +653,61 @@ Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en 
 
 **Límites.** La respuesta de `GetGeneral` incluye la lista de ventas y viaja en un solo mensaje, que el cliente gRPC acepta hasta 4 MB por defecto (unas 20.000 ventas). Para más ventas habría que paginar o subir `MaxReceiveMessageSize` en el cliente.
 
+#### Servidor de pagos: solicitudes de pago
+
+El servicio de pagos (`Edison.Payments`) expone una API REST en el puerto `EDISON_PAGOS_PUERTO_REST` (`5004`). Guarda sus intentos en la tabla propia `PaymentAttempts`, dentro de la misma base MySQL, y no lee las tablas de usuarios, vehículos ni reservas del principal.
+
+| Variable | Descripción | Valor por defecto |
+|---|---|---|
+| `EDISON_PAGOS_PUERTO_REST` | Puerto HTTP de la API de pagos | `5004` |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Conexión a MySQL, igual que en el principal | **requeridas** (salvo `DB_PORT`, `3306`) |
+| `EDISON_JWT_CLAVE` | Clave de firma de los tokens, de al menos 32 caracteres | **requerida** |
+| `EDISON_JWT_EMISOR` | Emisor esperado (`iss`) | `edison` |
+| `EDISON_JWT_DESTINATARIO` | Destinatario esperado (`aud`) | `edison` |
+
+Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos valores JWT que `server.env.variables`.
+
+**Autenticación.** Cada pedido lleva el token que emite el principal en `POST /auth/login`, en el header `Authorization: Bearer <token>`. El servicio valida firma, emisor, destinatario y vencimiento, y toma el usuario del claim `sub`: el usuario nunca viaja en el cuerpo. Sin token, o con uno inválido o vencido, responde `401` y no crea ninguna fila.
+
+**Crear un intento.** `POST /payments` con el cuerpo:
+
+```json
+{ "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31" }
+```
+
+El intento se guarda en estado `Pending` antes de cualquier autorización remota. La respuesta:
+
+```json
+{ "attemptId": "46e4b216-ccc7-4ffa-8d2e-51a17fc609db", "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31", "state": "Pending" }
+```
+
+| Respuesta | Cuándo |
+|---|---|
+| `201 Created` | Intento nuevo. El header `Location` apunta a `/payments/{attemptId}` |
+| `200 OK` | Reintento: el mismo usuario ya mandó esa `requestKey` con la misma reserva. Devuelve el intento existente |
+| `409 conflict` | El mismo usuario ya usó esa `requestKey` con otra reserva |
+| `422 invalid_data` | `reservationId` vacío, o `requestKey` vacía o de más de 100 caracteres |
+| `401 unauthorized` | Token ausente, inválido o vencido |
+
+Los errores usan el mismo formato que el principal: `{ "code": "...", "message": "..." }`.
+
+**Correlación entre cliente y servidor.** La `requestKey` la genera el cliente, una por cada solicitud de pago (se recomienda un GUID), y la reutiliza sin cambios en cada reintento de esa solicitud, por ejemplo si se cortó la conexión o no llegó la respuesta. El servidor la vincula al usuario con la restricción `UNIQUE (RequestingUsername, RequestKey)`, así que:
+
+- un reintento devuelve el mismo `attemptId` y no crea otro intento, aunque lleguen dos pedidos iguales al mismo tiempo;
+- dos usuarios pueden usar la misma clave sin chocar, y ninguno se entera de las claves del otro;
+- reutilizar una clave para otra reserva se rechaza con `409`, en lugar de devolver un intento que no corresponde.
+
+El `attemptId` lo genera el servidor e identifica el intento de ahí en adelante: es el `attempt_id` que se envía al principal en `InitiatePayment`. Los intentos quedan en MySQL, así que siguen existiendo después de reiniciar el servicio.
+
+Para una base existente, aplicar `migrations/009-payment-attempts.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
+
 ### Construir las imágenes por separado
 
 ```bash
 docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
 docker build -t edison-statistics -f Edison.Statistics/Dockerfile .
+docker build -t edison-payments -f Edison.Payments/Dockerfile .
 ```
 
 Para ejecutar el servidor sin Docker Compose, MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
