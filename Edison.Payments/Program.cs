@@ -43,8 +43,8 @@ app.MapPost("/payments", async (PaymentRequest req, HttpContext ctx) =>
     if (username is null)
         return Results.Json(new ErrorResponse("unauthorized", "Token inválido."), statusCode: 401);
 
-    if (req.ReservationId == Guid.Empty || string.IsNullOrWhiteSpace(req.RequestKey))
-        return Results.Json(new ErrorResponse("invalid_data", "Datos de entrada inválidos."), statusCode: 422);
+    if (req.ReservationId == Guid.Empty || string.IsNullOrWhiteSpace(req.RequestKey) || req.RequestKey.Length > 100)
+        return Results.Json(new ErrorResponse("invalid_data", "Datos de entrada inválidos: reservationId requerido, requestKey requerido y de hasta 100 caracteres."), statusCode: 422);
 
     Guid attemptId = Guid.NewGuid();
     CreateAttemptResult result = await paymentRepo.CreateAsync(attemptId, req.RequestKey, req.ReservationId, username);
