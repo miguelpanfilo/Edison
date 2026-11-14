@@ -5,10 +5,12 @@ namespace Edison.AdminClient.UI;
 public class AdminMenu
 {
     private readonly Statistics.StatisticsClient _client;
+    private readonly GeneralMenu _generalMenu;
 
     public AdminMenu(Statistics.StatisticsClient client)
     {
         _client = client;
+        _generalMenu = new GeneralMenu(client);
     }
 
     private static void Pause()
@@ -30,7 +32,7 @@ public class AdminMenu
             switch (Console.ReadLine())
             {
                 case "1":  await ShowLiveModelAsync(); break;
-                case "2":  await ShowGeneralAsync(); Pause(); break;
+                case "2":  await _generalMenu.ShowAsync(); Pause(); break;
                 case "0":  return;
                 case null: return;
                 default:   Console.WriteLine("Opción inválida."); break;
@@ -39,12 +41,6 @@ public class AdminMenu
     }
 
     private Task ShowLiveModelAsync()
-    {
-        Console.WriteLine("Todavía no implementado.");
-        return Task.CompletedTask;
-    }
-
-    private Task ShowGeneralAsync()
     {
         Console.WriteLine("Todavía no implementado.");
         return Task.CompletedTask;
