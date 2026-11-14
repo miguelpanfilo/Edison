@@ -1,0 +1,16 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0
+
+WORKDIR /app
+
+COPY . .
+
+RUN dotnet publish ./Edison.Payments/Edison.Payments.csproj \
+    --configuration Release \
+    --output /app/publish
+
+ENV PAYMENTS_PUERTO_REST=5003
+ENV TZ=America/Montevideo
+
+EXPOSE 5003
+
+ENTRYPOINT ["dotnet", "/app/publish/Edison.Payments.dll"]
