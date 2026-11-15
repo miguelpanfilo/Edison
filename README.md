@@ -291,7 +291,7 @@ automáticamente y mantienen la unidad ocupada hasta que el usuario las cancela.
 
 ### Docker Compose
 
-El archivo `docker-compose.yml` define cuatro servicios: `mysql`, `rabbitmq`, `server` y `client`. Las imágenes se compilan a partir del código fuente; la carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
+El archivo `docker-compose.yml` define los servicios de la tabla de abajo. Las imágenes se compilan a partir del código fuente; la carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
 
 1. Levantar la base de datos y RabbitMQ. El comando termina cuando ambos están listos para recibir conexiones:
    ```bash
@@ -337,6 +337,7 @@ docker compose down -v
 | `client` | `client.env.variables` (+ `client.env`) | — |
 | `statistics` | `statistics.env.variables` (+ `statistics.env`) | `5003` (gRPC) |
 | `payments` | `payments.env.variables` (+ `payments.env`) | `5004` (REST) |
+| `admin` | `admin.env.variables` (+ `admin.env`) | — |
 
 ### Configuración local y datos de prueba
 
@@ -381,6 +382,44 @@ El cliente también monta carpetas del host:
 | `./Descargas` | `/app/descargas` | Imágenes descargadas desde el cliente |
 
 Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, presioná Enter: la imagen se guarda en `/app/descargas` (`EDISON_CARPETA_DESCARGAS`). Ambas carpetas están en `.gitignore`.
+
+### Imagen del servidor: multi-stage
+
+`Edison.Server/Dockerfile`, que es el que usa Docker Compose, tiene dos etapas:
+
+1. **`build`** (`mcr.microsoft.com/dotnet/sdk:8.0`): copia los `.csproj` del servidor y de `Edison.Common`, ejecuta `dotnet restore` y después copia el resto del código y ejecuta `dotnet publish --no-restore`. Como el restore va en una capa propia, al cambiar solo el código fuente esa capa sale de la caché.
+2. **Final** (`mcr.microsoft.com/dotnet/aspnet:8.0`): recibe únicamente la salida de `dotnet publish` mediante `COPY --from=build`. La imagen base es `aspnet` y no `runtime`, porque el servidor expone REST y gRPC con ASP.NET Core y necesita `Microsoft.AspNetCore.App`.
+
+`Edison.Server/Dockerfile.single-stage` es la receta de referencia para la comparación: hace los mismos pasos de restore y publish sobre el SDK, pero ejecuta el servidor en esa misma imagen. Las dos recetas comparten las capas de build, así que contienen el mismo publish. Variables, carpetas y puertos son iguales en ambas.
+
+Para construir las dos recetas desde el mismo commit y comparar los tamaños, desde la raíz de la solución:
+
+```bash
+docker build -f Edison.Server/Dockerfile.single-stage -t edison-server:single .
+docker build -f Edison.Server/Dockerfile -t edison-server:multi .
+docker image inspect -f '{{.Size}}' edison-server:single edison-server:multi
+docker image ls edison-server
+```
+
+Medición del 14/11/2026 con Docker 29.5.3 (almacén de imágenes containerd), plataforma `linux/arm64`, SDK 8.0.428 y runtime ASP.NET Core 8.0.34:
+
+| Imagen | Base | Tamaño de contenido (`inspect .Size`) | Uso de disco (`image ls`) |
+|---|---|---|---|
+| `edison-server:single` | `sdk:8.0` (`sha256:1b955f17…`) | 436.595.289 B (437 MB) | 1,56 GB |
+| `edison-server:multi` | `aspnet:8.0` (`sha256:dccacae9…`) | 91.231.238 B (91,2 MB) | 357 MB |
+
+El tamaño de contenido es lo que se descarga del registro (capas comprimidas). El uso de disco suma además las capas descomprimidas. La imagen multi-stage ocupa un **79 %** menos de contenido (−345 MB) y un **77 %** menos de disco.
+
+La diferencia está en lo que la imagen final deja afuera. Tamaños sin comprimir medidos con `du` dentro de cada imagen:
+
+| Contenido | `single` | `multi` |
+|---|---|---|
+| `/usr/share/dotnet`: SDK (414 MB), runtimes compartidos (102 MB) y otros componentes del SDK | 607 MB | 102 MB (solo runtimes) |
+| Caché de NuGet del restore (`/root/.nuget/packages`) | 108 MB | — |
+| Código fuente y `bin`/`obj` (`/src`) | 11 MB | — |
+| Aplicación publicada | 3,5 MB | 3,5 MB |
+
+Las bases explican casi toda la diferencia: `sdk:8.0` pesa 336 MB de contenido y `aspnet:8.0`, 89,8 MB. Sobre su base, la imagen multi-stage agrega 1,5 MB (el publish comprimido). La single-stage agrega 101 MB, porque además del publish conserva la caché de NuGet y el código fuente. Los valores dependen de la plataforma y de la versión de las imágenes base: en `linux/amd64` o con otra etiqueta los números cambian.
 
 ### RabbitMQ
 
@@ -638,6 +677,7 @@ Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en 
 | `GetGeneral` | `model_name`, `from`, `to` (los tres opcionales) | Confirmadas, cantidad de ventas, facturación, ranking y la lista de ventas que cumplen el filtro |
 | `GetModel` | `model_name` | Estadísticas del modelo: activo, confirmadas, ventas y facturación |
 | `WatchModel` | `model_name` | Stream: el estado actual del modelo y después uno nuevo por cada cambio |
+| `ListModels` | — | Los modelos conocidos (también los dados de baja), ordenados por nombre, con `is_active`. Es liviano: no trae ventas ni totales |
 
 **Filtros de `GetGeneral`.**
 
@@ -653,6 +693,36 @@ Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en 
 
 **Límites.** La respuesta de `GetGeneral` incluye la lista de ventas y viaja en un solo mensaje, que el cliente gRPC acepta hasta 4 MB por defecto (unas 20.000 ventas). Para más ventas habría que paginar o subir `MaxReceiveMessageSize` en el cliente.
 
+#### Cliente administrativo
+
+`Edison.AdminClient` es una consola que muestra las estadísticas consultando al servidor de estadísticas por gRPC (`protos/statistics.proto`). No accede a MySQL ni calcula nada: todo lo que muestra sale del servicio.
+
+| Variable | Descripción | Valor por defecto |
+|---|---|---|
+| `EDISON_ESTADISTICAS_GRPC` | URL del servicio gRPC de estadísticas | `http://localhost:5003` |
+
+Docker Compose usa `admin.env.variables` (+ `admin.env`), que apunta a `http://statistics:5003`. Con el servidor de estadísticas levantado:
+
+```bash
+docker compose run --rm --build admin
+```
+
+Se pueden abrir varios clientes administrativos a la vez, cada uno con su propia suscripción.
+
+**1. Ver estadísticas de un modelo en vivo.** Muestra los modelos que devuelve `ListModels`, ordenados por nombre; incluye los dados de baja, marcados `(inactivo)`. Al elegir uno se abre un `WatchModel`: la pantalla muestra estado, reservas confirmadas, ventas y facturación, y se redibuja sola con cada cambio, sin volver a consultar.
+
+- Enter: cambia de modelo. La suscripción anterior se cancela y el cliente espera a que termine antes de abrir la nueva, así una actualización del modelo anterior ya no se muestra.
+- `0` + Enter: vuelve al menú y cancela la suscripción.
+
+**2. Consulta general.** Pide modelo, desde y hasta. Los tres son opcionales: un campo vacío no filtra.
+
+- Fechas en hora local (`America/Montevideo`), con el formato `dd/MM/yyyy` o `dd/MM/yyyy HH:mm`. Se envían al servicio en UTC.
+- "Desde" sin hora empieza a las 00:00; "Hasta" sin hora llega hasta el final de ese día. Por ejemplo, desde `05/11/2026` hasta `05/11/2026` es todo el 5 de noviembre.
+- Una fecha mal escrita se vuelve a pedir.
+- Muestra totales (confirmadas, ventas y facturación), el ranking y la lista de ventas. Igual que en el servicio, las fechas y el modelo filtran ventas y facturación; las confirmadas son siempre las actuales.
+
+**Errores.** Las consultas tienen un deadline de 5 segundos. Si el servicio no responde, o se cae con una vista en vivo abierta, se muestra "El servicio de estadísticas no está disponible" y se vuelve al menú. Los errores de validación muestran el mensaje del servicio, por ejemplo un modelo inexistente o "desde" posterior a "hasta". El programa no se cierra por un error del servicio.
+
 #### Servidor de pagos: solicitudes de pago
 
 El servicio de pagos (`Edison.Payments`) expone una API REST en el puerto `EDISON_PAGOS_PUERTO_REST` (`5004`). Guarda sus intentos en la tabla propia `PaymentAttempts`, dentro de la misma base MySQL, y no lee las tablas de usuarios, vehículos ni reservas del principal.
@@ -666,6 +736,8 @@ El servicio de pagos (`Edison.Payments`) expone una API REST en el puerto `EDISO
 | `EDISON_JWT_DESTINATARIO` | Destinatario esperado (`aud`) | `edison` |
 
 Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos valores JWT que `server.env.variables`.
+
+**Almacenamiento propio.** Pagos se conecta a la misma base y con el mismo usuario MySQL que el principal, pero sus consultas solo usan `PaymentAttempts` (`Edison.Payments/Persistence/PaymentRepository.cs`). No hay un usuario MySQL aparte con permisos restringidos: que no toque las tablas del principal lo garantiza el código, no la base.
 
 **Autenticación.** Cada pedido lleva el token que emite el principal en `POST /auth/login`, en el header `Authorization: Bearer <token>`. El servicio valida firma, emisor, destinatario y vencimiento, y toma el usuario del claim `sub`: el usuario nunca viaja en el cuerpo. Sin token, o con uno inválido o vencido, responde `401` y no crea ninguna fila.
 
@@ -706,16 +778,113 @@ Para una base existente, aplicar `migrations/009-payment-attempts.sql` (ver [Apl
 Los endpoints REST del servidor principal y del servidor de pagos se prueban con la colección de la carpeta `postman/`, que cumple el rol del cliente web de pagos. La guía de importación, autenticación y ejecución está en [`postman/README.md`](postman/README.md).
 
 ### Construir las imágenes por separado
+#### Servidor de comprobantes de venta
+
+El servidor de comprobantes (`Edison.Receipts`) es un worker de consola sin menú. Consume `comprobantes.ventas` con `EventConsumer` y, por cada `venta.registrada`, escribe `venta-{saleId}.txt` en una carpeta configurable. No tiene base de datos ni consulta al principal: todos los datos salen del evento, que ya trae el modelo, la descripción y el importe del momento de la venta. Por eso modificar o dar de baja el vehículo después no cambia el comprobante.
+
+| Variable | Uso | Valor por defecto |
+|---|---|---|
+| `EDISON_CARPETA_COMPROBANTES_VENTAS` | Carpeta donde se escriben los comprobantes | `Comprobantes/Ventas` (relativa a la carpeta desde la que se ejecuta) |
+| `RABBITMQ_HOST`, `RABBITMQ_PORT` | Broker | `localhost`, `5672` |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Credenciales del broker | **requeridas** |
+
+Para ejecutarlo desde el código, con RabbitMQ levantado por Docker Compose:
+
+```bash
+RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev dotnet run --project Edison.Receipts
+```
+
+Se cierra con Ctrl+C: deja de recibir mensajes y el que se estaba procesando queda sin `ack`, así que el broker lo vuelve a entregar.
+
+**Contenido.** El texto se genera siempre igual para la misma venta: saltos de línea `\n`, números sin formato de cultura y la fecha con la zona horaria que trae el evento, no la del equipo que lo escribe. Así dos instancias, aunque corran en sistemas o zonas distintas, producen exactamente los mismos bytes.
+
+```
+Comprobante de venta
+Venta: 9a3fded1-b82a-40e9-af74-f2f79d1fb50a
+Fecha de venta: 2026-11-15 10:30:00 -03:00
+Comprador: ana
+Vehículo: Edison X
+Descripción: Sedán eléctrico
+Importe: 25000
+Reserva: 9cc89561-182b-496d-94bc-1876d19ca343
+Pago: b20572d1-8219-4a5d-bc56-22feeb814c3d
+```
+
+**Por qué la escritura es idempotente.** La entrega es al menos una vez (outbox del principal y `ack` manual), así que una misma venta puede llegar más de una vez. Además, varias instancias consumen la misma cola y escriben en la misma carpeta. El archivo definitivo funciona como registro de venta procesada: al menos una vez más idempotencia da un comprobante por venta.
+
+**Escritura.**
+
+1. Si `venta-{saleId}.txt` ya existe, se compara con el contenido esperado (ver el paso 4).
+2. Se escribe un temporal único por intento, `.venta-{saleId}.{guid}.tmp`, en la misma carpeta, y se baja a disco.
+3. Se publica el definitivo en un solo paso y **sin sobrescribir**: en Linux y macOS con `link()` del sistema, que falla si el archivo ya existe; en Windows con `File.Move` sin reemplazo. No se usa `File.Move` en Linux y macOS porque ahí comprueba si el destino existe y después renombra, y dos instancias pueden publicar a la vez. Después se borra el temporal.
+4. Si el definitivo ya existía (reentrega, u otra instancia lo publicó primero), se compara byte a byte con el esperado.
+
+| Situación | Resultado | Respuesta al broker |
+|---|---|---|
+| Venta nueva | Se crea el comprobante | `ack` |
+| El comprobante ya existe con el mismo contenido | No se toca. La consola indica que el evento es repetido | `ack` |
+| El comprobante ya existe con otro contenido | No se toca. Se informa el conflicto | `nack`: se reintenta y, al superar el límite de entregas, pasa a `comprobantes.ventas.dlq` |
+| No se puede escribir (permisos, disco lleno, carpeta de solo lectura) | No queda ningún definitivo | `nack`, igual que el caso anterior |
+
+Si el proceso muere durante la escritura, el definitivo no existe todavía (solo se publica completo), así que la reentrega lo genera normalmente. Puede quedar un `.tmp` huérfano: no afecta a otras ventas y se puede borrar a mano. El servicio no los borra al arrancar porque podría eliminar el temporal en curso de otra instancia.
+
+**Fallas de disco y DLQ.** El `nack` reencola el mensaje de inmediato, así que con el disco inaccesible las 6 entregas se agotan enseguida y el mensaje pasa a la DLQ. A diferencia de estadísticas, el servicio no se detiene: no guarda estado en memoria que pueda quedar desincronizado, y cada venta se escribe por separado. Una vez corregida la carpeta, el mensaje se reprocesa como indica [Consumo de eventos](#consumo-de-eventos).
+
+**Requisito de la carpeta.** En Linux y macOS, el filesystem tiene que soportar hard links. APFS y los bind mounts de Docker Desktop los soportan. Si no los soportara, la publicación falla y el mensaje va a la DLQ: nunca se sobrescribe un comprobante en silencio.
+
+### Imágenes por componente
+
+Todas las imágenes se compilan desde el código fuente con la raíz de la solución como contexto, así incluyen los proyectos compartidos (`Edison.Common`, `Edison.Messaging`) y los `.proto` de `protos/`. La carpeta `publish/` está en `.dockerignore`: nunca se copia un publish anterior.
+
+| Componente | Dockerfile | Imagen final | Variables | Datos |
+|---|---|---|---|---|
+| Principal | `Edison.Server/Dockerfile` | `aspnet:8.0` (multi-stage) | `server.env.variables` | MySQL, `./Imagenes`, `./Comprobantes` |
+| Cliente | `Edison.Client/Dockerfile` | `sdk:8.0` | `client.env.variables` | `./imgs`, `./Descargas` |
+| Estadísticas | `Edison.Statistics/Dockerfile` | `aspnet:8.0` (multi-stage) | `statistics.env.variables` | Volumen `statistics-data` (`/app/datos/estadisticas.json`) |
+| Pagos | `Edison.Payments/Dockerfile` | `aspnet:8.0` (multi-stage) | `payments.env.variables` | MySQL, tabla `PaymentAttempts` |
+| Administrativo | `Edison.AdminClient/Dockerfile` | `runtime:8.0` (multi-stage) | `admin.env.variables` | — |
+
+Hosts, puertos y claves salen de los archivos de variables; ninguna imagen tiene direcciones fijas. Estadísticas y pagos usan `aspnet` porque exponen gRPC y REST con ASP.NET Core; el administrativo es una consola y le alcanza con `runtime`.
+
+#### Con Docker Compose
+
+```bash
+docker compose up -d --wait mysql rabbitmq
+docker compose up -d --build server statistics payments
+docker compose run --rm --build admin
+```
+
+El administrativo es interactivo: `docker compose run` le asigna una terminal (el servicio tiene `stdin_open` y `tty`). Se cierra desde su menú y `--rm` borra el contenedor al salir.
+
+Recrear los servicios no borra sus datos: el JSON de estadísticas queda en el volumen `statistics-data` y los intentos de pago en MySQL (volumen `mysql-data`). Por ejemplo, después de cambiar una variable:
+
+```bash
+docker compose up -d --force-recreate statistics payments
+```
+
+Solo `docker compose down -v` borra los volúmenes.
+
+#### Sin Docker Compose
 
 ```bash
 docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
 docker build -t edison-statistics -f Edison.Statistics/Dockerfile .
 docker build -t edison-payments -f Edison.Payments/Dockerfile .
+docker build -t edison-admin -f Edison.AdminClient/Dockerfile .
 ```
 
-Para ejecutar el servidor sin Docker Compose, MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
+MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y cada contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`. Los archivos de variables usan los nombres de servicio del compose (`server`, `statistics`, `mysql`, `rabbitmq`), así que cada contenedor se agrega a la red con ese nombre mediante `--network-alias`:
 
 ```powershell
-docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 -p 5001:5001 -p 5002:5002 edison-server
+docker run -it --env-file server.env.variables --network 230353_329136_338885_default --network-alias server -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 -p 5001:5001 -p 5002:5002 edison-server
+docker run -d --env-file statistics.env.variables --network 230353_329136_338885_default --network-alias statistics -v 230353_329136_338885_statistics-data:/app/datos -p 5003:5003 edison-statistics
+docker run -d --env-file payments.env.variables --network 230353_329136_338885_default --network-alias payments -p 5004:5004 edison-payments
+docker run -it --rm --env-file admin.env.variables --network 230353_329136_338885_default edison-admin
+```
+
+Para cambiar un endpoint sin tocar los archivos, se agrega `-e VARIABLE=valor`, que tiene prioridad sobre `--env-file`. Por ejemplo, un administrativo contra otro servidor de estadísticas:
+
+```powershell
+docker run -it --rm --env-file admin.env.variables -e EDISON_ESTADISTICAS_GRPC=http://otro-host:5003 edison-admin
 ```

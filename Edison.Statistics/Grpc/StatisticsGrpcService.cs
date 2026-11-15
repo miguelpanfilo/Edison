@@ -5,7 +5,9 @@ using Edison.Statistics.Projections;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using GrpcModelStatistics = Edison.Grpc.Statistics.ModelStatistics;
+using GrpcModelSummary = Edison.Grpc.Statistics.ModelSummary;
 using ModelStatistics = Edison.Statistics.Projections.ModelStatistics;
+using ModelSummary = Edison.Statistics.Projections.ModelSummary;
 
 namespace Edison.Statistics.Grpc;
 
@@ -56,6 +58,14 @@ public class StatisticsGrpcService : Edison.Grpc.Statistics.Statistics.Statistic
         string modelName = RequiredModelName(request);
         ModelStatistics model = await ReadModelAsync(modelName) ?? throw ModelNotFound(modelName);
         return ToMessage(model);
+    }
+
+    public override async Task<ListModelsResponse> ListModels(ListModelsRequest request, ServerCallContext context)
+    {
+        IReadOnlyList<ModelSummary> models = await ReadAsync(StatisticsCalculator.Models);
+        var response = new ListModelsResponse();
+        response.Models.AddRange(models.Select(ToMessage));
+        return response;
     }
 
     public override async Task WatchModel(ModelRequest request, IServerStreamWriter<GrpcModelStatistics> responseStream,
@@ -140,6 +150,14 @@ public class StatisticsGrpcService : Edison.Grpc.Statistics.Statistics.Statistic
             Sales = model.Sales,
             Revenue = model.Revenue
         };
+        if (model.IsActive.HasValue)
+            message.IsActive = model.IsActive.Value;
+        return message;
+    }
+
+    private static GrpcModelSummary ToMessage(ModelSummary model)
+    {
+        var message = new GrpcModelSummary { ModelName = model.ModelName };
         if (model.IsActive.HasValue)
             message.IsActive = model.IsActive.Value;
         return message;
