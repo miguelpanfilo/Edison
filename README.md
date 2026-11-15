@@ -338,6 +338,7 @@ docker compose down -v
 | `statistics` | `statistics.env.variables` (+ `statistics.env`) | `5003` (gRPC) |
 | `payments` | `payments.env.variables` (+ `payments.env`) | `5004` (REST) |
 | `admin` | `admin.env.variables` (+ `admin.env`) | — |
+| `receipts` | `receipts.env.variables` (+ `receipts.env`) | — (ver [Varias instancias con Docker](#servidor-de-comprobantes-de-venta)) |
 
 ### Configuración local y datos de prueba
 
@@ -792,6 +793,25 @@ RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev dotnet run --project Edison.Re
 
 Se cierra con Ctrl+C: deja de recibir mensajes y el que se estaba procesando queda sin `ack`, así que el broker lo vuelve a entregar.
 
+**Varias instancias con Docker.** El servicio `receipts` no tiene `container_name` ni puertos publicados, así que se puede escalar. Todas las instancias consumen la misma cola, `comprobantes.ventas` (competing consumers), y RabbitMQ entrega cada venta a una sola. Con `prefetch` 1, el broker no le da otra venta a una instancia hasta que confirma la anterior, así que el trabajo va a la que esté libre. Todas montan la misma carpeta del host: `./Comprobantes/Ventas` → `/app/comprobantes-ventas`.
+
+```bash
+docker compose up -d --wait rabbitmq
+docker compose up -d --build receipts              # una instancia
+docker compose up -d --scale receipts=2 receipts   # dos instancias
+docker compose logs -f receipts
+```
+
+Cada línea del log empieza con el identificador de la instancia, `[{id del contenedor}-{pid}]`. La conexión aparece con ese mismo identificador en la consola de RabbitMQ (`edison-comprobantes-...`).
+
+Para que el reparto se note, crear `receipts.env` con una demora y volver a ejecutar el comando de escalado, que recrea las instancias con el valor nuevo:
+
+```
+EDISON_DEMORA_COMPROBANTE_SEGUNDOS=5
+```
+
+Prueba de caída: con ventas en curso, matar una instancia con `docker kill` (los nombres salen de `docker compose ps receipts`). La venta que estaba procesando queda sin `ack`; al cerrarse la conexión, RabbitMQ la devuelve a la cola y la genera otra instancia. Al terminar hay un comprobante por venta. Para volver a una sola instancia: `docker compose up -d --scale receipts=1 receipts`.
+
 **Contenido.** El texto se genera siempre igual para la misma venta: saltos de línea `\n`, números sin formato de cultura y la fecha con la zona horaria que trae el evento, no la del equipo que lo escribe. Así dos instancias, aunque corran en sistemas o zonas distintas, producen exactamente los mismos bytes.
 
 ```
@@ -839,8 +859,9 @@ Todas las imágenes se compilan desde el código fuente con la raíz de la soluc
 | Estadísticas | `Edison.Statistics/Dockerfile` | `aspnet:8.0` (multi-stage) | `statistics.env.variables` | Volumen `statistics-data` (`/app/datos/estadisticas.json`) |
 | Pagos | `Edison.Payments/Dockerfile` | `aspnet:8.0` (multi-stage) | `payments.env.variables` | MySQL, tabla `PaymentAttempts` |
 | Administrativo | `Edison.AdminClient/Dockerfile` | `runtime:8.0` (multi-stage) | `admin.env.variables` | — |
+| Comprobantes de venta | `Edison.Receipts/Dockerfile` | `runtime:8.0` (multi-stage) | `receipts.env.variables` | `./Comprobantes/Ventas` |
 
-Hosts, puertos y claves salen de los archivos de variables; ninguna imagen tiene direcciones fijas. Estadísticas y pagos usan `aspnet` porque exponen gRPC y REST con ASP.NET Core; el administrativo es una consola y le alcanza con `runtime`.
+Hosts, puertos y claves salen de los archivos de variables; ninguna imagen tiene direcciones fijas. Estadísticas y pagos usan `aspnet` porque exponen gRPC y REST con ASP.NET Core; el administrativo y el servidor de comprobantes son consolas y les alcanza con `runtime`.
 
 #### Con Docker Compose
 
@@ -868,6 +889,7 @@ docker build -t edison-client -f Edison.Client/Dockerfile .
 docker build -t edison-statistics -f Edison.Statistics/Dockerfile .
 docker build -t edison-payments -f Edison.Payments/Dockerfile .
 docker build -t edison-admin -f Edison.AdminClient/Dockerfile .
+docker build -t edison-receipts -f Edison.Receipts/Dockerfile .
 ```
 
 MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y cada contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`. Los archivos de variables usan los nombres de servicio del compose (`server`, `statistics`, `mysql`, `rabbitmq`), así que cada contenedor se agrega a la red con ese nombre mediante `--network-alias`:
@@ -877,7 +899,10 @@ docker run -it --env-file server.env.variables --network 230353_329136_338885_de
 docker run -d --env-file statistics.env.variables --network 230353_329136_338885_default --network-alias statistics -v 230353_329136_338885_statistics-data:/app/datos -p 5003:5003 edison-statistics
 docker run -d --env-file payments.env.variables --network 230353_329136_338885_default --network-alias payments -p 5004:5004 edison-payments
 docker run -it --rm --env-file admin.env.variables --network 230353_329136_338885_default edison-admin
+docker run -d --env-file receipts.env.variables --network 230353_329136_338885_default -v "${PWD}/Comprobantes/Ventas:/app/comprobantes-ventas" edison-receipts
 ```
+
+Cada `docker run` del servidor de comprobantes agrega una instancia más que consume de la misma cola.
 
 Para cambiar un endpoint sin tocar los archivos, se agrega `-e VARIABLE=valor`, que tiene prioridad sobre `--env-file`. Por ejemplo, un administrativo contra otro servidor de estadísticas:
 
