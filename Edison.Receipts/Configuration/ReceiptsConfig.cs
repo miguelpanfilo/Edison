@@ -7,6 +7,7 @@ public static class ReceiptsConfig
     public static readonly string RabbitUser;
     public static readonly string RabbitPassword;
     public static readonly string ReceiptsFolder;
+    public static readonly TimeSpan GenerationDelay;
 
     static ReceiptsConfig()
     {
@@ -15,6 +16,7 @@ public static class ReceiptsConfig
         RabbitUser = ReadRequired("RABBITMQ_USER");
         RabbitPassword = ReadRequired("RABBITMQ_PASSWORD");
         ReceiptsFolder = ReadString("EDISON_CARPETA_COMPROBANTES_VENTAS", Path.Combine("Comprobantes", "Ventas"));
+        GenerationDelay = TimeSpan.FromSeconds(Math.Max(0, ReadInt("EDISON_DEMORA_COMPROBANTE_SEGUNDOS", 0)));
     }
 
     private static string ReadRequired(string variable)

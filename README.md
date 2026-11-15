@@ -780,6 +780,7 @@ El servidor de comprobantes (`Edison.Receipts`) es un worker de consola sin men√
 | Variable | Uso | Valor por defecto |
 |---|---|---|
 | `EDISON_CARPETA_COMPROBANTES_VENTAS` | Carpeta donde se escriben los comprobantes | `Comprobantes/Ventas` (relativa a la carpeta desde la que se ejecuta) |
+| `EDISON_DEMORA_COMPROBANTE_SEGUNDOS` | Espera antes de generar cada comprobante, para observar el reparto entre instancias | `0` |
 | `RABBITMQ_HOST`, `RABBITMQ_PORT` | Broker | `localhost`, `5672` |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Credenciales del broker | **requeridas** |
 
