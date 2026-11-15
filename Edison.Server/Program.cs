@@ -11,6 +11,7 @@ using Edison.Server.Services;
 using Edison.Server.Services.Interfaces;
 using Edison.Server.Storage;
 using Edison.Server.Storage.Interfaces;
+using Edison.Server.WebSockets;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using MySqlConnector;
@@ -42,6 +43,7 @@ IVehicleRepository vehicleRepo = new VehicleRepository(restDb, outboxRepo);
 IImageStorage imageStorage = new ImageStorage(ServerConfig.ImagesFolder);
 CatalogChangeNotifier catalogNotifier = new CatalogChangeNotifier(vehicleRepo);
 IVehicleService vehicleService = new VehicleService(vehicleRepo, imageStorage, catalogNotifier);
+CatalogSocketHub catalogHub = new CatalogSocketHub(vehicleRepo, catalogNotifier);
 
 IReservationRepository reservationRepo = new ReservationRepository(restDb, outboxRepo);
 ReceiptService receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
@@ -76,6 +78,7 @@ builder.Services.AddSingleton<IAuthorizationRepository>(authorizationRepo);
 builder.Services.AddGrpc();
 
 WebApplication app = builder.Build();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapGrpcService<SnapshotGrpcService>();
@@ -101,9 +104,22 @@ app.MapGet("/catalog", async () =>
     var vehicles = await vehicleService.FilterAsync(new Edison.Common.Models.VehicleFilter());
     var result = vehicles
         .Where(v => v.IsActive)
-        .Select(v => new CatalogItemResponse(v.ModelName, v.Price, v.Stock - v.ReservedUnits))
+        .Select(v => new CatalogItemResponse(v.ModelName, v.Price, v.Stock - v.ReservedUnits, v.Version))
         .ToList();
     return Results.Ok(result);
+}).RequireAuthorization();
+
+app.MapGet("/ws/catalog", async (HttpContext context) =>
+{
+    if (!context.WebSockets.IsWebSocketRequest)
+    {
+        context.Response.StatusCode = 400;
+        await context.Response.WriteAsJsonAsync(new ErrorResponse("websocket_required", "Este endpoint solo acepta conexiones WebSocket."));
+        return;
+    }
+    using var socket = await context.WebSockets.AcceptWebSocketAsync();
+    using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, app.Lifetime.ApplicationStopping);
+    await catalogHub.HandleAsync(socket, stopping.Token);
 }).RequireAuthorization();
 
 app.MapGet("/reservations/me", async (ClaimsPrincipal user) =>
@@ -126,7 +142,7 @@ app.MapGet("/reservations/me", async (ClaimsPrincipal user) =>
 using CancellationTokenSource shutdown = new CancellationTokenSource();
 app.Lifetime.ApplicationStopping.Register(() => shutdown.Cancel());
 
-TcpServer tcpServer = new TcpServer();
+TcpServer tcpServer = new TcpServer(catalogNotifier);
 Task tcpTask = RunTcpAsync(tcpServer, shutdown.Token, app);
 
 _ = Task.Run(async () =>
@@ -179,5 +195,5 @@ static string PaymentCondition(Edison.Common.Models.ReservationState state, int?
 
 record LoginRequest(string Username, string Password);
 record ErrorResponse(string Code, string Message);
-record CatalogItemResponse(string ModelName, int Price, int AvailableUnits);
+record CatalogItemResponse(string ModelName, int Price, int AvailableUnits, long Version);
 record MyReservationResponse(Guid Id, string VehicleModelName, string State, int? ReservedPrice, string PaymentCondition);

@@ -183,7 +183,7 @@ public class VehicleRepository : IVehicleRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername, IsActive " +
+            "SELECT ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername, IsActive, Version " +
             "FROM Vehiculos";
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         var result = new List<VehicleDto>();
@@ -196,7 +196,7 @@ public class VehicleRepository : IVehicleRepository
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername, IsActive " +
+            "SELECT ModelName, Description, Price, PromisedDeliveryDate, Stock, ReservedUnits, ImagePath, CreatorUsername, IsActive, Version " +
             "FROM Vehiculos WHERE ModelName = @modelName";
         cmd.Parameters.AddWithValue("@modelName", modelName);
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
@@ -213,7 +213,10 @@ public class VehicleRepository : IVehicleRepository
             "FROM Vehiculos WHERE ModelName = @modelName FOR UPDATE";
         cmd.Parameters.AddWithValue("@modelName", modelName);
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? (MapRow(reader), reader.GetInt64("Version")) : (null, 0);
+        if (!await reader.ReadAsync())
+            return (null, 0);
+        VehicleDto vehicle = MapRow(reader);
+        return (vehicle, vehicle.Version);
     }
 
     private static VehicleDto MapRow(MySqlDataReader reader)
@@ -228,7 +231,8 @@ public class VehicleRepository : IVehicleRepository
             ReservedUnits = reader.GetInt32("ReservedUnits"),
             ImagePath = reader.IsDBNull(reader.GetOrdinal("ImagePath")) ? null : reader.GetString("ImagePath"),
             CreatorUsername = reader.GetString("CreatorUsername"),
-            IsActive = reader.GetBoolean("IsActive")
+            IsActive = reader.GetBoolean("IsActive"),
+            Version = reader.GetInt64("Version")
         };
     }
 }

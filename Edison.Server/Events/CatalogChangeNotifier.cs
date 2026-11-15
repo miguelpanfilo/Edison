@@ -3,7 +3,7 @@ using Edison.Server.Persistence.Interfaces;
 
 namespace Edison.Server.Events;
 
-public record CatalogChange(string ModelName, int Price, int Available, bool IsActive);
+public record CatalogChange(string ModelName, int Price, int Available, bool IsActive, long Version);
 
 public class CatalogChangeNotifier
 {
@@ -25,7 +25,7 @@ public class CatalogChangeNotifier
                 return;
 
             Changed?.Invoke(new CatalogChange(vehicle.ModelName, vehicle.Price,
-                vehicle.Stock - vehicle.ReservedUnits, vehicle.IsActive));
+                vehicle.Stock - vehicle.ReservedUnits, vehicle.IsActive, vehicle.Version));
         }
         catch (Exception ex)
         {
