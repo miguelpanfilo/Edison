@@ -10,6 +10,19 @@ service Statistics {
     rpc GetGeneral(GeneralRequest) returns (GeneralResponse);
     rpc GetModel(ModelRequest) returns (ModelStatistics);
     rpc WatchModel(ModelRequest) returns (stream ModelStatistics);
+    rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
+}
+
+message ListModelsRequest {
+}
+
+message ListModelsResponse {
+    repeated ModelSummary models = 1;
+}
+
+message ModelSummary {
+    string model_name = 1;
+    optional bool is_active = 2;
 }
 
 message GeneralRequest {
