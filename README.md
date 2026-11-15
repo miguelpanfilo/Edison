@@ -382,6 +382,44 @@ El cliente también monta carpetas del host:
 
 Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, presioná Enter: la imagen se guarda en `/app/descargas` (`EDISON_CARPETA_DESCARGAS`). Ambas carpetas están en `.gitignore`.
 
+### Imagen del servidor: multi-stage
+
+`Edison.Server/Dockerfile`, que es el que usa Docker Compose, tiene dos etapas:
+
+1. **`build`** (`mcr.microsoft.com/dotnet/sdk:8.0`): copia los `.csproj` del servidor y de `Edison.Common`, ejecuta `dotnet restore` y después copia el resto del código y ejecuta `dotnet publish --no-restore`. Como el restore va en una capa propia, al cambiar solo el código fuente esa capa sale de la caché.
+2. **Final** (`mcr.microsoft.com/dotnet/aspnet:8.0`): recibe únicamente la salida de `dotnet publish` mediante `COPY --from=build`. La imagen base es `aspnet` y no `runtime`, porque el servidor expone REST y gRPC con ASP.NET Core y necesita `Microsoft.AspNetCore.App`.
+
+`Edison.Server/Dockerfile.single-stage` es la receta de referencia para la comparación: hace los mismos pasos de restore y publish sobre el SDK, pero ejecuta el servidor en esa misma imagen. Las dos recetas comparten las capas de build, así que contienen el mismo publish. Variables, carpetas y puertos son iguales en ambas.
+
+Para construir las dos recetas desde el mismo commit y comparar los tamaños, desde la raíz de la solución:
+
+```bash
+docker build -f Edison.Server/Dockerfile.single-stage -t edison-server:single .
+docker build -f Edison.Server/Dockerfile -t edison-server:multi .
+docker image inspect -f '{{.Size}}' edison-server:single edison-server:multi
+docker image ls edison-server
+```
+
+Medición del 14/11/2026 con Docker 29.5.3 (almacén de imágenes containerd), plataforma `linux/arm64`, SDK 8.0.428 y runtime ASP.NET Core 8.0.34:
+
+| Imagen | Base | Tamaño de contenido (`inspect .Size`) | Uso de disco (`image ls`) |
+|---|---|---|---|
+| `edison-server:single` | `sdk:8.0` (`sha256:1b955f17…`) | 436.595.289 B (437 MB) | 1,56 GB |
+| `edison-server:multi` | `aspnet:8.0` (`sha256:dccacae9…`) | 91.231.238 B (91,2 MB) | 357 MB |
+
+El tamaño de contenido es lo que se descarga del registro (capas comprimidas). El uso de disco suma además las capas descomprimidas. La imagen multi-stage ocupa un **79 %** menos de contenido (−345 MB) y un **77 %** menos de disco.
+
+La diferencia está en lo que la imagen final deja afuera. Tamaños sin comprimir medidos con `du` dentro de cada imagen:
+
+| Contenido | `single` | `multi` |
+|---|---|---|
+| `/usr/share/dotnet`: SDK (414 MB), runtimes compartidos (102 MB) y otros componentes del SDK | 607 MB | 102 MB (solo runtimes) |
+| Caché de NuGet del restore (`/root/.nuget/packages`) | 108 MB | — |
+| Código fuente y `bin`/`obj` (`/src`) | 11 MB | — |
+| Aplicación publicada | 3,5 MB | 3,5 MB |
+
+Las bases explican casi toda la diferencia: `sdk:8.0` pesa 336 MB de contenido y `aspnet:8.0`, 89,8 MB. Sobre su base, la imagen multi-stage agrega 1,5 MB (el publish comprimido). La single-stage agrega 101 MB, porque además del publish conserva la caché de NuGet y el código fuente. Los valores dependen de la plataforma y de la versión de las imágenes base: en `linux/amd64` o con otra etiqueta los números cambian.
+
 ### RabbitMQ
 
 El servicio `rabbitmq` (imagen `rabbitmq:4.1.8-management`, contenedor `edison-rabbitmq`) distribuye los eventos del servidor principal a los servicios que los consumen. El servidor espera a que RabbitMQ esté listo antes de arrancar.
