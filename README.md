@@ -563,7 +563,7 @@ Una venta confirmada durante la lectura termina igual en los dos casos posibles:
 
 La venta no genera un evento de reserva aparte: el evento `venta.registrada` es el que cambia el estado de la reserva en estadísticas.
 
-`reserved_units` de los vehículos no se versiona (lo actualizan los triggers de reservas sin cambiar `Version`), por lo que estadísticas cuenta las reservas confirmadas a partir de las reservas y no de ese campo.
+Los triggers de reservas incrementan `Version` del vehículo al cambiar `reserved_units`, pero ese cambio no genera un evento de vehículo, por lo que estadísticas cuenta las reservas confirmadas a partir de las reservas y no de ese campo. Las versiones que recibe estadísticas pueden tener saltos; la regla de aplicar solo versiones mayores no depende de que sean consecutivas.
 
 #### Servidor de estadísticas: estado en JSON
 
@@ -700,6 +700,65 @@ Los errores usan el mismo formato que el principal: `{ "code": "...", "message":
 El `attemptId` lo genera el servidor e identifica el intento de ahí en adelante: es el `attempt_id` que se envía al principal en `InitiatePayment`. Los intentos quedan en MySQL, así que siguen existiendo después de reiniciar el servicio.
 
 Para una base existente, aplicar `migrations/009-payment-attempts.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
+
+#### Servidor principal: catálogo en tiempo real por WebSocket
+
+El principal expone `ws://localhost:5001/ws/catalog` en el mismo puerto que la API REST (`EDISON_PUERTO_REST`). Por esa conexión envía cada cambio de precio o disponibilidad en cuanto se confirma en la base, sin que el cliente vuelva a pedir `GET /catalog`. Incluye los cambios hechos por TCP: alta, modificación y baja de modelos, reservas, cancelaciones y rechazos automáticos.
+
+**Conexión.** El handshake es un `GET` HTTP con `Upgrade: websocket` y el mismo header que la API REST:
+
+```
+Authorization: Bearer <token de POST /auth/login>
+```
+
+| Caso | Respuesta |
+|---|---|
+| Token ausente, inválido o vencido | `401` con `{"code":"unauthorized",...}`, sin cambiar de protocolo |
+| Pedido HTTP común, sin `Upgrade` | `400` con `{"code":"websocket_required",...}` |
+| Handshake correcto | `101 Switching Protocols` |
+
+El token se valida solo en el handshake: una conexión abierta sigue activa aunque el token venza después.
+
+**Suscripción.** Después de conectar, el cliente envía un mensaje de texto:
+
+```json
+{"type":"subscribe"}
+```
+
+El servidor responde con el estado actual de todos los modelos, también los dados de baja (`isActive: false`):
+
+```json
+{"type":"snapshot","items":[{"modelName":"BYD Dolphin","price":28000,"availableUnits":4,"isActive":true,"version":1}]}
+```
+
+A partir de ahí envía un mensaje por cada cambio:
+
+```json
+{"type":"catalogChanged","modelName":"BYD Dolphin","price":28423,"availableUnits":3,"isActive":true,"version":3}
+```
+
+`availableUnits` es `Stock - ReservedUnits` y `version` es `Vehiculos.Version`, que aumenta con cada cambio de precio, stock, baja, reactivación o unidades reservadas. `GET /catalog` devuelve el mismo `version` por modelo.
+
+Enviar `subscribe` otra vez devuelve un `snapshot` nuevo. Cualquier otro mensaje recibe `{"type":"error","code":"invalid_message",...}` y la conexión sigue abierta.
+
+**Regla del cliente.** Un mensaje, o un ítem de un `snapshot` o de `GET /catalog`, se aplica solo si su `version` es mayor que la última conocida para ese `modelName`; si no, se descarta. Cada mensaje trae el estado completo del modelo, así que no hace falta haber recibido los anteriores. Dos cambios casi simultáneos pueden llegar en otro orden y el `snapshot` puede llegar después de un cambio más nuevo: con esta regla un valor anterior nunca reemplaza a uno posterior.
+
+**Reconexión.** El servidor no guarda mensajes para clientes desconectados. Al reconectar, el cliente envía `subscribe` y aplica el `snapshot` con la regla anterior; así recupera los valores actuales de lo que cambió mientras estuvo desconectado.
+
+**Cierre.**
+
+| Código | Motivo |
+|---|---|
+| `1000` | Respuesta al cierre iniciado por el cliente |
+| `1003` | El cliente envió un mensaje binario |
+| `1009` | El cliente envió un mensaje de más de 4096 bytes |
+| `1006` | Lo informa la API del cliente cuando no hubo handshake de cierre: apagado del servidor o cliente demasiado lento |
+
+**Aislamiento entre conexiones y TCP.** La operación que origina el cambio solo deja el mensaje en una cola en memoria por conexión y no espera el envío. Una tarea por conexión toma los mensajes de su cola y los envía de a uno, porque un WebSocket admite un solo envío a la vez. Un cliente lento o caído no demora las operaciones TCP ni a las otras conexiones; si acumula 256 mensajes pendientes, el servidor aborta esa conexión y el cliente se resincroniza al reconectar. Cada 30 segundos el servidor envía una trama de keep-alive para detectar conexiones caídas.
+
+**Prueba con Postman.** Crear dos requests de tipo WebSocket a `ws://localhost:5001/ws/catalog` con el header `Authorization`, conectar y enviar `{"type":"subscribe"}` en cada una. Modificar un precio y reservar una unidad desde el cliente TCP: las dos reciben `catalogChanged`. Desconectar una, hacer otra reserva, reconectar y enviar `subscribe`: el `snapshot` trae la disponibilidad y la versión actuales, y la otra conexión siguió recibiendo los cambios.
+
+Para una base existente, aplicar `migrations/010-catalog-version.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
 ### Construir las imágenes por separado
 
