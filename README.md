@@ -701,6 +701,10 @@ El `attemptId` lo genera el servidor e identifica el intento de ahí en adelante
 
 Para una base existente, aplicar `migrations/009-payment-attempts.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
+### Colección Postman
+
+Los endpoints REST del servidor principal y del servidor de pagos se prueban con la colección de la carpeta `postman/`, que cumple el rol del cliente web de pagos. La guía de importación, autenticación y ejecución está en [`postman/README.md`](postman/README.md).
+
 ### Construir las imágenes por separado
 
 ```bash
