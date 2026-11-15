@@ -337,6 +337,7 @@ docker compose down -v
 | `client` | `client.env.variables` (+ `client.env`) | — |
 | `statistics` | `statistics.env.variables` (+ `statistics.env`) | `5003` (gRPC) |
 | `payments` | `payments.env.variables` (+ `payments.env`) | `5004` (REST) |
+| `admin` | `admin.env.variables` (+ `admin.env`) | — |
 
 ### Configuración local y datos de prueba
 
@@ -676,6 +677,7 @@ Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en 
 | `GetGeneral` | `model_name`, `from`, `to` (los tres opcionales) | Confirmadas, cantidad de ventas, facturación, ranking y la lista de ventas que cumplen el filtro |
 | `GetModel` | `model_name` | Estadísticas del modelo: activo, confirmadas, ventas y facturación |
 | `WatchModel` | `model_name` | Stream: el estado actual del modelo y después uno nuevo por cada cambio |
+| `ListModels` | — | Los modelos conocidos (también los dados de baja), ordenados por nombre, con `is_active`. Es liviano: no trae ventas ni totales |
 
 **Filtros de `GetGeneral`.**
 
@@ -690,6 +692,36 @@ Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en 
 **Streaming (`WatchModel`).** El servicio se suscribe al aviso interno antes de leer el estado inicial, así no se pierde un cambio que llegue en el medio. Cada mensaje lleva el estado completo del modelo, leído en el momento de enviarlo: si llegan varios cambios seguidos se puede mandar solo el último, y no se repite un estado igual al anterior. Los cambios de otros modelos no se envían. El stream termina cuando el cliente cancela, cuando vence su deadline o si se corta la conexión; en todos los casos se libera la suscripción (la consola muestra `Suscripciones activas: N`). Si el servicio se cierra, los streams abiertos terminan con `Unavailable`.
 
 **Límites.** La respuesta de `GetGeneral` incluye la lista de ventas y viaja en un solo mensaje, que el cliente gRPC acepta hasta 4 MB por defecto (unas 20.000 ventas). Para más ventas habría que paginar o subir `MaxReceiveMessageSize` en el cliente.
+
+#### Cliente administrativo
+
+`Edison.AdminClient` es una consola que muestra las estadísticas consultando al servidor de estadísticas por gRPC (`protos/statistics.proto`). No accede a MySQL ni calcula nada: todo lo que muestra sale del servicio.
+
+| Variable | Descripción | Valor por defecto |
+|---|---|---|
+| `EDISON_ESTADISTICAS_GRPC` | URL del servicio gRPC de estadísticas | `http://localhost:5003` |
+
+Docker Compose usa `admin.env.variables` (+ `admin.env`), que apunta a `http://statistics:5003`. Con el servidor de estadísticas levantado:
+
+```bash
+docker compose run --rm --build admin
+```
+
+Se pueden abrir varios clientes administrativos a la vez, cada uno con su propia suscripción.
+
+**1. Ver estadísticas de un modelo en vivo.** Muestra los modelos que devuelve `ListModels`, ordenados por nombre; incluye los dados de baja, marcados `(inactivo)`. Al elegir uno se abre un `WatchModel`: la pantalla muestra estado, reservas confirmadas, ventas y facturación, y se redibuja sola con cada cambio, sin volver a consultar.
+
+- Enter: cambia de modelo. La suscripción anterior se cancela y el cliente espera a que termine antes de abrir la nueva, así una actualización del modelo anterior ya no se muestra.
+- `0` + Enter: vuelve al menú y cancela la suscripción.
+
+**2. Consulta general.** Pide modelo, desde y hasta. Los tres son opcionales: un campo vacío no filtra.
+
+- Fechas en hora local (`America/Montevideo`), con el formato `dd/MM/yyyy` o `dd/MM/yyyy HH:mm`. Se envían al servicio en UTC.
+- "Desde" sin hora empieza a las 00:00; "Hasta" sin hora llega hasta el final de ese día. Por ejemplo, desde `05/11/2026` hasta `05/11/2026` es todo el 5 de noviembre.
+- Una fecha mal escrita se vuelve a pedir.
+- Muestra totales (confirmadas, ventas y facturación), el ranking y la lista de ventas. Igual que en el servicio, las fechas y el modelo filtran ventas y facturación; las confirmadas son siempre las actuales.
+
+**Errores.** Las consultas tienen un deadline de 5 segundos. Si el servicio no responde, o se cae con una vista en vivo abierta, se muestra "El servicio de estadísticas no está disponible" y se vuelve al menú. Los errores de validación muestran el mensaje del servicio, por ejemplo un modelo inexistente o "desde" posterior a "hasta". El programa no se cierra por un error del servicio.
 
 #### Servidor de pagos: solicitudes de pago
 
@@ -800,6 +832,7 @@ docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
 docker build -t edison-statistics -f Edison.Statistics/Dockerfile .
 docker build -t edison-payments -f Edison.Payments/Dockerfile .
+docker build -t edison-admin -f Edison.AdminClient/Dockerfile .
 ```
 
 Para ejecutar el servidor sin Docker Compose, MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
