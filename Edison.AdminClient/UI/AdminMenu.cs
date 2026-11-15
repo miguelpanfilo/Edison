@@ -29,7 +29,7 @@ public class AdminMenu
             Console.WriteLine("0. Salir");
             Console.Write("Opción: ");
 
-            switch (Console.ReadLine())
+            switch (Console.ReadLine()?.Trim())
             {
                 case "1":  await _liveMenu.ShowAsync(); break;
                 case "2":  await _generalMenu.ShowAsync(); Pause(); break;
