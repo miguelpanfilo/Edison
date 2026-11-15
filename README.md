@@ -291,7 +291,7 @@ automáticamente y mantienen la unidad ocupada hasta que el usuario las cancela.
 
 ### Docker Compose
 
-El archivo `docker-compose.yml` define cuatro servicios: `mysql`, `rabbitmq`, `server` y `client`. Las imágenes se compilan a partir del código fuente; la carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
+El archivo `docker-compose.yml` define los servicios de la tabla de abajo. Las imágenes se compilan a partir del código fuente; la carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
 
 1. Levantar la base de datos y RabbitMQ. El comando termina cuando ambos están listos para recibir conexiones:
    ```bash
@@ -337,6 +337,7 @@ docker compose down -v
 | `client` | `client.env.variables` (+ `client.env`) | — |
 | `statistics` | `statistics.env.variables` (+ `statistics.env`) | `5003` (gRPC) |
 | `payments` | `payments.env.variables` (+ `payments.env`) | `5004` (REST) |
+| `admin` | `admin.env.variables` (+ `admin.env`) | — |
 
 ### Configuración local y datos de prueba
 
@@ -676,6 +677,7 @@ Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en 
 | `GetGeneral` | `model_name`, `from`, `to` (los tres opcionales) | Confirmadas, cantidad de ventas, facturación, ranking y la lista de ventas que cumplen el filtro |
 | `GetModel` | `model_name` | Estadísticas del modelo: activo, confirmadas, ventas y facturación |
 | `WatchModel` | `model_name` | Stream: el estado actual del modelo y después uno nuevo por cada cambio |
+| `ListModels` | — | Los modelos conocidos (también los dados de baja), ordenados por nombre, con `is_active`. Es liviano: no trae ventas ni totales |
 
 **Filtros de `GetGeneral`.**
 
@@ -691,6 +693,36 @@ Con el estado cargado, el servicio expone el servicio `Statistics` (contrato en 
 
 **Límites.** La respuesta de `GetGeneral` incluye la lista de ventas y viaja en un solo mensaje, que el cliente gRPC acepta hasta 4 MB por defecto (unas 20.000 ventas). Para más ventas habría que paginar o subir `MaxReceiveMessageSize` en el cliente.
 
+#### Cliente administrativo
+
+`Edison.AdminClient` es una consola que muestra las estadísticas consultando al servidor de estadísticas por gRPC (`protos/statistics.proto`). No accede a MySQL ni calcula nada: todo lo que muestra sale del servicio.
+
+| Variable | Descripción | Valor por defecto |
+|---|---|---|
+| `EDISON_ESTADISTICAS_GRPC` | URL del servicio gRPC de estadísticas | `http://localhost:5003` |
+
+Docker Compose usa `admin.env.variables` (+ `admin.env`), que apunta a `http://statistics:5003`. Con el servidor de estadísticas levantado:
+
+```bash
+docker compose run --rm --build admin
+```
+
+Se pueden abrir varios clientes administrativos a la vez, cada uno con su propia suscripción.
+
+**1. Ver estadísticas de un modelo en vivo.** Muestra los modelos que devuelve `ListModels`, ordenados por nombre; incluye los dados de baja, marcados `(inactivo)`. Al elegir uno se abre un `WatchModel`: la pantalla muestra estado, reservas confirmadas, ventas y facturación, y se redibuja sola con cada cambio, sin volver a consultar.
+
+- Enter: cambia de modelo. La suscripción anterior se cancela y el cliente espera a que termine antes de abrir la nueva, así una actualización del modelo anterior ya no se muestra.
+- `0` + Enter: vuelve al menú y cancela la suscripción.
+
+**2. Consulta general.** Pide modelo, desde y hasta. Los tres son opcionales: un campo vacío no filtra.
+
+- Fechas en hora local (`America/Montevideo`), con el formato `dd/MM/yyyy` o `dd/MM/yyyy HH:mm`. Se envían al servicio en UTC.
+- "Desde" sin hora empieza a las 00:00; "Hasta" sin hora llega hasta el final de ese día. Por ejemplo, desde `05/11/2026` hasta `05/11/2026` es todo el 5 de noviembre.
+- Una fecha mal escrita se vuelve a pedir.
+- Muestra totales (confirmadas, ventas y facturación), el ranking y la lista de ventas. Igual que en el servicio, las fechas y el modelo filtran ventas y facturación; las confirmadas son siempre las actuales.
+
+**Errores.** Las consultas tienen un deadline de 5 segundos. Si el servicio no responde, o se cae con una vista en vivo abierta, se muestra "El servicio de estadísticas no está disponible" y se vuelve al menú. Los errores de validación muestran el mensaje del servicio, por ejemplo un modelo inexistente o "desde" posterior a "hasta". El programa no se cierra por un error del servicio.
+
 #### Servidor de pagos: solicitudes de pago
 
 El servicio de pagos (`Edison.Payments`) expone una API REST en el puerto `EDISON_PAGOS_PUERTO_REST` (`5004`). Guarda sus intentos en la tabla propia `PaymentAttempts`, dentro de la misma base MySQL, y no lee las tablas de usuarios, vehículos ni reservas del principal.
@@ -704,6 +736,8 @@ El servicio de pagos (`Edison.Payments`) expone una API REST en el puerto `EDISO
 | `EDISON_JWT_DESTINATARIO` | Destinatario esperado (`aud`) | `edison` |
 
 Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos valores JWT que `server.env.variables`.
+
+**Almacenamiento propio.** Pagos se conecta a la misma base y con el mismo usuario MySQL que el principal, pero sus consultas solo usan `PaymentAttempts` (`Edison.Payments/Persistence/PaymentRepository.cs`). No hay un usuario MySQL aparte con permisos restringidos: que no toque las tablas del principal lo garantiza el código, no la base.
 
 **Autenticación.** Cada pedido lleva el token que emite el principal en `POST /auth/login`, en el header `Authorization: Bearer <token>`. El servicio valida firma, emisor, destinatario y vencimiento, y toma el usuario del claim `sub`: el usuario nunca viaja en el cuerpo. Sin token, o con uno inválido o vencido, responde `401` y no crea ninguna fila.
 
@@ -793,17 +827,59 @@ Si el proceso muere durante la escritura, el definitivo no existe todavía (solo
 
 **Requisito de la carpeta.** En Linux y macOS, el filesystem tiene que soportar hard links. APFS y los bind mounts de Docker Desktop los soportan. Si no los soportara, la publicación falla y el mensaje va a la DLQ: nunca se sobrescribe un comprobante en silencio.
 
-### Construir las imágenes por separado
+### Imágenes por componente
+
+Todas las imágenes se compilan desde el código fuente con la raíz de la solución como contexto, así incluyen los proyectos compartidos (`Edison.Common`, `Edison.Messaging`) y los `.proto` de `protos/`. La carpeta `publish/` está en `.dockerignore`: nunca se copia un publish anterior.
+
+| Componente | Dockerfile | Imagen final | Variables | Datos |
+|---|---|---|---|---|
+| Principal | `Edison.Server/Dockerfile` | `aspnet:8.0` (multi-stage) | `server.env.variables` | MySQL, `./Imagenes`, `./Comprobantes` |
+| Cliente | `Edison.Client/Dockerfile` | `sdk:8.0` | `client.env.variables` | `./imgs`, `./Descargas` |
+| Estadísticas | `Edison.Statistics/Dockerfile` | `aspnet:8.0` (multi-stage) | `statistics.env.variables` | Volumen `statistics-data` (`/app/datos/estadisticas.json`) |
+| Pagos | `Edison.Payments/Dockerfile` | `aspnet:8.0` (multi-stage) | `payments.env.variables` | MySQL, tabla `PaymentAttempts` |
+| Administrativo | `Edison.AdminClient/Dockerfile` | `runtime:8.0` (multi-stage) | `admin.env.variables` | — |
+
+Hosts, puertos y claves salen de los archivos de variables; ninguna imagen tiene direcciones fijas. Estadísticas y pagos usan `aspnet` porque exponen gRPC y REST con ASP.NET Core; el administrativo es una consola y le alcanza con `runtime`.
+
+#### Con Docker Compose
+
+```bash
+docker compose up -d --wait mysql rabbitmq
+docker compose up -d --build server statistics payments
+docker compose run --rm --build admin
+```
+
+El administrativo es interactivo: `docker compose run` le asigna una terminal (el servicio tiene `stdin_open` y `tty`). Se cierra desde su menú y `--rm` borra el contenedor al salir.
+
+Recrear los servicios no borra sus datos: el JSON de estadísticas queda en el volumen `statistics-data` y los intentos de pago en MySQL (volumen `mysql-data`). Por ejemplo, después de cambiar una variable:
+
+```bash
+docker compose up -d --force-recreate statistics payments
+```
+
+Solo `docker compose down -v` borra los volúmenes.
+
+#### Sin Docker Compose
 
 ```bash
 docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
 docker build -t edison-statistics -f Edison.Statistics/Dockerfile .
 docker build -t edison-payments -f Edison.Payments/Dockerfile .
+docker build -t edison-admin -f Edison.AdminClient/Dockerfile .
 ```
 
-Para ejecutar el servidor sin Docker Compose, MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
+MySQL y RabbitMQ tienen que estar levantados (`docker compose up -d mysql rabbitmq`) y cada contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`. Los archivos de variables usan los nombres de servicio del compose (`server`, `statistics`, `mysql`, `rabbitmq`), así que cada contenedor se agrega a la red con ese nombre mediante `--network-alias`:
 
 ```powershell
-docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 -p 5001:5001 -p 5002:5002 edison-server
+docker run -it --env-file server.env.variables --network 230353_329136_338885_default --network-alias server -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 -p 5001:5001 -p 5002:5002 edison-server
+docker run -d --env-file statistics.env.variables --network 230353_329136_338885_default --network-alias statistics -v 230353_329136_338885_statistics-data:/app/datos -p 5003:5003 edison-statistics
+docker run -d --env-file payments.env.variables --network 230353_329136_338885_default --network-alias payments -p 5004:5004 edison-payments
+docker run -it --rm --env-file admin.env.variables --network 230353_329136_338885_default edison-admin
+```
+
+Para cambiar un endpoint sin tocar los archivos, se agrega `-e VARIABLE=valor`, que tiene prioridad sobre `--env-file`. Por ejemplo, un administrativo contra otro servidor de estadísticas:
+
+```powershell
+docker run -it --rm --env-file admin.env.variables -e EDISON_ESTADISTICAS_GRPC=http://otro-host:5003 edison-admin
 ```

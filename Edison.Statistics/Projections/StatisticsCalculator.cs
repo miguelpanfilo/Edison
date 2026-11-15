@@ -5,6 +5,8 @@ namespace Edison.Statistics.Projections;
 
 public record ModelStatistics(string ModelName, bool? IsActive, int ConfirmedReservations, int Sales, long Revenue);
 
+public record ModelSummary(string ModelName, bool? IsActive);
+
 public record GeneralStatistics(int ConfirmedReservations, int TotalSales, long TotalRevenue,
     IReadOnlyList<ModelStatistics> Ranking, IReadOnlyList<SaleRecord> Sales);
 
@@ -33,9 +35,7 @@ public static class StatisticsCalculator
         HashSet<Guid> soldReservations = SoldReservations(state);
         IEnumerable<string> models = filter.ModelName != null
             ? new[] { filter.ModelName }
-            : state.Vehicles.Keys
-                .Union(state.Sales.Values.Select(s => s.VehicleModelName))
-                .Union(state.Reservations.Values.Select(r => r.VehicleModelName));
+            : ModelNames(state);
 
         List<ModelStatistics> ranking = models
             .Select(model => Calculate(state, model, filter, soldReservations))
@@ -57,6 +57,20 @@ public static class StatisticsCalculator
             sales);
     }
 
+    public static IReadOnlyList<ModelSummary> Models(StatisticsState state) =>
+        ModelNames(state)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Select(name => new ModelSummary(name, IsActive(state, name)))
+            .ToList();
+
+    private static IEnumerable<string> ModelNames(StatisticsState state) =>
+        state.Vehicles.Keys
+            .Union(state.Sales.Values.Select(s => s.VehicleModelName))
+            .Union(state.Reservations.Values.Select(r => r.VehicleModelName));
+
+    private static bool? IsActive(StatisticsState state, string modelName) =>
+        state.Vehicles.TryGetValue(modelName, out VehicleRecord? vehicle) ? vehicle.IsActive : null;
+
     private static HashSet<Guid> SoldReservations(StatisticsState state) =>
         state.Sales.Values.Select(s => s.ReservationId).ToHashSet();
 
@@ -66,7 +80,6 @@ public static class StatisticsCalculator
         int confirmed = state.Reservations.Values.Count(r => r.VehicleModelName == modelName
             && r.State == ReservationState.Confirmed && !soldReservations.Contains(r.ReservationId));
         List<SaleRecord> sales = state.Sales.Values.Where(s => s.VehicleModelName == modelName && filter.Includes(s)).ToList();
-        bool? isActive = state.Vehicles.TryGetValue(modelName, out VehicleRecord? vehicle) ? vehicle.IsActive : null;
-        return new ModelStatistics(modelName, isActive, confirmed, sales.Count, sales.Sum(s => (long)s.Amount));
+        return new ModelStatistics(modelName, IsActive(state, modelName), confirmed, sales.Count, sales.Sum(s => (long)s.Amount));
     }
 }
