@@ -701,6 +701,60 @@ El `attemptId` lo genera el servidor e identifica el intento de ahí en adelante
 
 Para una base existente, aplicar `migrations/009-payment-attempts.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
+#### Servidor de comprobantes de venta
+
+El servidor de comprobantes (`Edison.Receipts`) es un worker de consola sin menú. Consume `comprobantes.ventas` con `EventConsumer` y, por cada `venta.registrada`, escribe `venta-{saleId}.txt` en una carpeta configurable. No tiene base de datos ni consulta al principal: todos los datos salen del evento, que ya trae el modelo, la descripción y el importe del momento de la venta. Por eso modificar o dar de baja el vehículo después no cambia el comprobante.
+
+| Variable | Uso | Valor por defecto |
+|---|---|---|
+| `EDISON_CARPETA_COMPROBANTES_VENTAS` | Carpeta donde se escriben los comprobantes | `Comprobantes/Ventas` (relativa a la carpeta desde la que se ejecuta) |
+| `RABBITMQ_HOST`, `RABBITMQ_PORT` | Broker | `localhost`, `5672` |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Credenciales del broker | **requeridas** |
+
+Para ejecutarlo desde el código, con RabbitMQ levantado por Docker Compose:
+
+```bash
+RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev dotnet run --project Edison.Receipts
+```
+
+Se cierra con Ctrl+C: deja de recibir mensajes y el que se estaba procesando queda sin `ack`, así que el broker lo vuelve a entregar.
+
+**Contenido.** El texto se genera siempre igual para la misma venta: saltos de línea `\n`, números sin formato de cultura y la fecha con la zona horaria que trae el evento, no la del equipo que lo escribe. Así dos instancias, aunque corran en sistemas o zonas distintas, producen exactamente los mismos bytes.
+
+```
+Comprobante de venta
+Venta: 9a3fded1-b82a-40e9-af74-f2f79d1fb50a
+Fecha de venta: 2026-11-15 10:30:00 -03:00
+Comprador: ana
+Vehículo: Edison X
+Descripción: Sedán eléctrico
+Importe: 25000
+Reserva: 9cc89561-182b-496d-94bc-1876d19ca343
+Pago: b20572d1-8219-4a5d-bc56-22feeb814c3d
+```
+
+**Por qué la escritura es idempotente.** La entrega es al menos una vez (outbox del principal y `ack` manual), así que una misma venta puede llegar más de una vez. Además, varias instancias consumen la misma cola y escriben en la misma carpeta. El archivo definitivo funciona como registro de venta procesada: al menos una vez más idempotencia da un comprobante por venta.
+
+**Escritura.**
+
+1. Si `venta-{saleId}.txt` ya existe, se compara con el contenido esperado (ver el paso 4).
+2. Se escribe un temporal único por intento, `.venta-{saleId}.{guid}.tmp`, en la misma carpeta, y se baja a disco.
+3. Se publica el definitivo en un solo paso y **sin sobrescribir**: en Linux y macOS con `link()` del sistema, que falla si el archivo ya existe; en Windows con `File.Move` sin reemplazo. No se usa `File.Move` en Linux y macOS porque ahí comprueba si el destino existe y después renombra, y dos instancias pueden publicar a la vez. Después se borra el temporal.
+4. Si el definitivo ya existía (reentrega, u otra instancia lo publicó primero), se compara byte a byte con el esperado.
+
+| Situación | Resultado | Respuesta al broker |
+|---|---|---|
+| Venta nueva | Se crea el comprobante | `ack` |
+| El comprobante ya existe con el mismo contenido | No se toca. La consola indica que el evento es repetido | `ack` |
+| El comprobante ya existe con otro contenido | No se toca. Se informa el conflicto | `nack`: se reintenta y, al superar el límite de entregas, pasa a `comprobantes.ventas.dlq` |
+| No se puede escribir (permisos, disco lleno, carpeta de solo lectura) | No queda ningún definitivo | `nack`, igual que el caso anterior |
+
+Si el proceso muere durante la escritura, el definitivo no existe todavía (solo se publica completo), así que la reentrega lo genera normalmente. Puede quedar un `.tmp` huérfano: no afecta a otras ventas y se puede borrar a mano. El servicio no los borra al arrancar porque podría eliminar el temporal en curso de otra instancia.
+
+**Fallas de disco y DLQ.** El `nack` reencola el mensaje de inmediato, así que con el disco inaccesible las 6 entregas se agotan enseguida y el mensaje pasa a la DLQ. A diferencia de estadísticas, el servicio no se detiene: no guarda estado en memoria que pueda quedar desincronizado, y cada venta se escribe por separado. Una vez corregida la carpeta, el mensaje se reprocesa como indica [Consumo de eventos](#consumo-de-eventos).
+
+**Requisito de la carpeta.** En Linux y macOS, el filesystem tiene que soportar hard links. APFS y los bind mounts de Docker Desktop los soportan. Si no los soportara, la publicación falla y el mensaje va a la DLQ: nunca se sobrescribe un comprobante en silencio.
+
 ### Construir las imágenes por separado
 
 ```bash
