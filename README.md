@@ -753,7 +753,7 @@ Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos v
 El intento se guarda en estado `Pending` antes de cualquier autorización remota. La respuesta:
 
 ```json
-{ "attemptId": "46e4b216-ccc7-4ffa-8d2e-51a17fc609db", "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31", "state": "Pending", "authorizedAmount": null }
+{ "attemptId": "46e4b216-ccc7-4ffa-8d2e-51a17fc609db", "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31", "state": "Pending", "authorizedAmount": null, "denialCode": null }
 ```
 
 | Respuesta | Cuándo |
@@ -790,16 +790,27 @@ El `attemptId` lo genera el servidor e identifica el intento de ahí en adelante
 |---|---|---|---|
 | `Accredited` | El principal autorizó y se eligió `accredited` | Importe reservado | Webhook de acreditación |
 | `Rejected` | El principal autorizó y se eligió `rejected` | Importe reservado | Liberación del intento |
-| `AuthorizationDenied` | El principal no autorizó: reserva inexistente o de otro usuario, no confirmada, ya vendida, sin importe u otro intento activo | `0` | Ninguna |
+| `AuthorizationDenied` | El principal no autorizó | `null` | Ninguna |
 
-Un intento denegado no se simula como pago: no queda acreditado ni rechazado. Para volver a intentarlo hay que crear un intento nuevo, con otra `requestKey`.
+Un intento denegado no se simula como pago: no queda acreditado ni rechazado. El motivo que dio el principal queda guardado y se devuelve en `denialCode` (en los demás estados es `null`):
+
+| `denialCode` | Motivo |
+|---|---|
+| `ReservationNotFound` | La reserva no existe o es de otro usuario |
+| `InvalidState` | La reserva todavía no está confirmada |
+| `AlreadySold` | La reserva ya se vendió |
+| `AmountNotAvailable` | La reserva no tiene importe reservado |
+| `ConflictingAttempt` | Ya hay otro intento activo sobre la reserva |
+
+Para volver a intentarlo hay que crear un intento nuevo, con otra `requestKey`.
 
 El resultado se guarda una sola vez. Procesar de nuevo un intento que ya tiene estado final devuelve ese mismo estado, aunque se envíe otro `outcome`.
 
 | Respuesta | Cuándo |
 |---|---|
 | `200 OK` | Devuelve el intento con su estado final |
-| `503 temporary_failure` | No se pudo contactar al principal. El intento sigue `Pending` con el `outcome` guardado; se puede reintentar |
+| `503 temporary_failure` | El principal no responde (gRPC `Unavailable` o `DeadlineExceeded`). El intento sigue `Pending` con el `outcome` guardado; se puede reintentar |
+| `500 internal_error` | El principal rechazó la llamada por otro motivo, por ejemplo `Unauthenticated` si `EDISON_CLAVE_INTERNA` no coincide. Reintentar no sirve: hay que revisar la configuración. El intento sigue `Pending` |
 | `404 not_found` | El intento no existe o es de otro usuario |
 | `422 invalid_data` | `outcome` ausente o distinto de `accredited` / `rejected` |
 | `401 unauthorized` | Token ausente, inválido o vencido |
@@ -807,14 +818,16 @@ El resultado se guarda una sola vez. Procesar de nuevo un intento que ya tiene e
 Ejemplo, para una reserva con importe reservado de `28000`:
 
 ```json
-{ "attemptId": "e8cdc302-eb43-4cd5-8b08-f3558b707d32", "reservationId": "93c2f40e-174a-474e-92a5-8222c80e9229", "requestKey": "k-byd", "state": "Accredited", "authorizedAmount": 28000 }
+{ "attemptId": "e8cdc302-eb43-4cd5-8b08-f3558b707d32", "reservationId": "93c2f40e-174a-474e-92a5-8222c80e9229", "requestKey": "k-byd", "state": "Accredited", "authorizedAmount": 28000, "denialCode": null }
 ```
+
+En los dos casos de error del principal, el servicio escribe en la consola el código gRPC y el detalle, por ejemplo `Error al llamar al principal por gRPC: Unauthenticated - Clave interna inválida.`
 
 **Consultar un intento.** `GET /payments/{attemptId}` devuelve el intento con el mismo formato: `Pending` mientras no tenga resultado, o su estado final. Responde `404` si el intento no existe o es de otro usuario.
 
 **Acciones pendientes.** `PendingPaymentActions` guarda una fila por intento con la acción que falta hacer: `0` (webhook de acreditación al principal) o `1` (liberación del intento en el principal). Se escribe en la misma transacción que el estado final, así que no puede quedar un resultado sin su acción. El envío del webhook, la liberación y la recuperación al arrancar no forman parte de este servicio todavía.
 
-Para una base existente, aplicar `migrations/009-payment-attempts.sql`, `migrations/011-pending-payment-actions.sql` y `migrations/012-payment-chosen-outcome.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
+Para una base existente, aplicar `migrations/009-payment-attempts.sql`, `migrations/011-pending-payment-actions.sql`, `migrations/012-payment-chosen-outcome.sql` y `migrations/013-payment-denial-code.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
 #### Servidor principal: catálogo en tiempo real por WebSocket
 
