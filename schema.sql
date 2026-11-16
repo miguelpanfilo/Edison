@@ -98,7 +98,7 @@ BEGIN
     DECLARE currentPrice INT;
 
     UPDATE Vehiculos
-    SET ReservedUnits = ReservedUnits + 1
+    SET ReservedUnits = ReservedUnits + 1, Version = Version + 1
     WHERE ModelName = NEW.VehicleModelName
       AND Stock - ReservedUnits > 0;
 
@@ -137,7 +137,7 @@ FOR EACH ROW
 BEGIN
     IF NEW.State IN (2, 3) AND OLD.State IN (0, 1) THEN
         UPDATE Vehiculos
-        SET ReservedUnits = ReservedUnits - 1
+        SET ReservedUnits = ReservedUnits - 1, Version = Version + 1
         WHERE ModelName = NEW.VehicleModelName
           AND ReservedUnits > 0;
     END IF;

@@ -11,4 +11,5 @@ public class VehicleDto
     public string? ImagePath { get; set; }
     public string CreatorUsername { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+    public long Version { get; set; }
 }

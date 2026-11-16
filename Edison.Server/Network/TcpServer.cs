@@ -13,7 +13,13 @@ namespace Edison.Server.Network;
 
 public class TcpServer
 {
+    private readonly CatalogChangeNotifier _catalogNotifier;
     private int _clientCount;
+
+    public TcpServer(CatalogChangeNotifier catalogNotifier)
+    {
+        _catalogNotifier = catalogNotifier;
+    }
 
     public async Task StartAsync(int port, string imagesFolder, bool loadSampleData = false, CancellationToken cancellationToken = default)
     {
@@ -25,7 +31,6 @@ public class TcpServer
 
         IOutboxRepository outboxRepository = new OutboxRepository(db);
         VehicleRepository vehicleRepository = new VehicleRepository(db, outboxRepository);
-        var catalogNotifier = new CatalogChangeNotifier(vehicleRepository);
         if (loadSampleData)
         {
             bool loaded = await SampleDataSeeder.LoadAsync(db, userRepository, vehicleRepository);
@@ -34,12 +39,12 @@ public class TcpServer
                 : "Carga de datos de prueba omitida: la base ya contiene datos.");
         }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
-        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage, catalogNotifier);
+        IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage, _catalogNotifier);
 
         IReservationRepository reservationRepository = new ReservationRepository(db, outboxRepository);
         var receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
         var reservationService = new ReservationService(vehicleRepository, reservationRepository,
-            ServerConfig.ReservationConfirmationSeconds, receiptService, catalogNotifier);
+            ServerConfig.ReservationConfirmationSeconds, receiptService, _catalogNotifier);
 
         ISaleRepository saleRepository = new SaleRepository(db, outboxRepository);
         ISaleService saleService = new SaleService(saleRepository);
