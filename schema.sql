@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS PaymentAttempts (
     AuthorizedAmount INT NULL,
     ChosenOutcome TINYINT NULL,
     DenialCode VARCHAR(50) NULL,
+    ProcessedAt DATETIME NULL,
     UNIQUE KEY uq_payment_request_key (RequestingUsername, RequestKey)
 );
 

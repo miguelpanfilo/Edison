@@ -5,6 +5,13 @@ namespace Edison.Payments.Persistence;
 
 public class PaymentRepository : IPaymentRepository
 {
+    // Each attempt has at most one pending action, so the join returns one row per attempt.
+    private const string SelectAttempt =
+        "SELECT pa.AttemptId, pa.RequestKey, pa.ReservationId, pa.RequestingUsername, pa.State, pa.CreatedAt, " +
+        "pa.AuthorizedAmount, pa.ChosenOutcome, pa.DenialCode, pa.ProcessedAt, ppa.ActionType AS PendingAction " +
+        "FROM PaymentAttempts pa " +
+        "LEFT JOIN PendingPaymentActions ppa ON ppa.AttemptId = pa.AttemptId ";
+
     private readonly DatabaseConnection _db;
 
     public PaymentRepository(DatabaseConnection db)
@@ -22,6 +29,7 @@ public class PaymentRepository : IPaymentRepository
         Guid attemptId, string requestKey, Guid reservationId, string username)
     {
         await using MySqlConnection conn = await _db.OpenAsync();
+        DateTime createdAt = Now();
         try
         {
             await using MySqlCommand cmd = conn.CreateCommand();
@@ -32,12 +40,12 @@ public class PaymentRepository : IPaymentRepository
             cmd.Parameters.AddWithValue("@requestKey", requestKey);
             cmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
             cmd.Parameters.AddWithValue("@username", username);
-            cmd.Parameters.AddWithValue("@createdAt", DateTime.Now);
+            cmd.Parameters.AddWithValue("@createdAt", createdAt);
             await cmd.ExecuteNonQueryAsync();
 
             return new CreateAttemptResult(
                 CreateAttemptResultCode.Created,
-                new PaymentAttemptDto(attemptId, requestKey, reservationId, username, PaymentState.Pending, DateTime.Now, null, null, null));
+                new PaymentAttemptDto(attemptId, requestKey, reservationId, username, PaymentState.Pending, createdAt, null, null, null, null, null));
         }
         catch (MySqlException ex) when (ex.Number == 1062)
         {
@@ -56,13 +64,28 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
-            "FROM PaymentAttempts WHERE AttemptId = @attemptId";
+            SelectAttempt + "WHERE pa.AttemptId = @attemptId";
         cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             return null;
         return ReadAttempt(reader);
+    }
+
+    public async Task<IReadOnlyList<PaymentAttemptDto>> GetByReservationAsync(Guid reservationId, string username)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            SelectAttempt + "WHERE pa.ReservationId = @reservationId AND pa.RequestingUsername = @username " +
+            "ORDER BY pa.CreatedAt DESC";
+        cmd.Parameters.AddWithValue("@reservationId", reservationId.ToString());
+        cmd.Parameters.AddWithValue("@username", username);
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        List<PaymentAttemptDto> results = new List<PaymentAttemptDto>();
+        while (await reader.ReadAsync())
+            results.Add(ReadAttempt(reader));
+        return results;
     }
 
     public async Task<ProcessAttemptResult> ProcessAsync(
@@ -74,8 +97,7 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlCommand lockCmd = conn.CreateCommand();
         lockCmd.Transaction = tx;
         lockCmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
-            "FROM PaymentAttempts WHERE AttemptId = @attemptId FOR UPDATE";
+            SelectAttempt + "WHERE pa.AttemptId = @attemptId FOR UPDATE";
         lockCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
         await using MySqlDataReader lockReader = await lockCmd.ExecuteReaderAsync();
         if (!await lockReader.ReadAsync())
@@ -95,9 +117,11 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlCommand updateCmd = conn.CreateCommand();
         updateCmd.Transaction = tx;
         updateCmd.CommandText =
-            "UPDATE PaymentAttempts SET State = @state, AuthorizedAmount = @amount, DenialCode = @denialCode " +
-            "WHERE AttemptId = @attemptId";
+            "UPDATE PaymentAttempts SET State = @state, AuthorizedAmount = @amount, DenialCode = @denialCode, " +
+            "ProcessedAt = @processedAt WHERE AttemptId = @attemptId";
+        DateTime processedAt = Now();
         updateCmd.Parameters.AddWithValue("@state", (int)finalState);
+        updateCmd.Parameters.AddWithValue("@processedAt", processedAt);
         updateCmd.Parameters.AddWithValue("@amount", (object?)authorizedAmount ?? DBNull.Value);
         updateCmd.Parameters.AddWithValue("@denialCode", (object?)denialCode ?? DBNull.Value);
         updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
@@ -113,12 +137,16 @@ public class PaymentRepository : IPaymentRepository
             actionCmd.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
             actionCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
             actionCmd.Parameters.AddWithValue("@actionType", (int)pendingAction.Value);
-            actionCmd.Parameters.AddWithValue("@createdAt", DateTime.Now);
+            actionCmd.Parameters.AddWithValue("@createdAt", processedAt);
             await actionCmd.ExecuteNonQueryAsync();
         }
 
         await tx.CommitAsync();
-        PaymentAttemptDto updated = current with { State = finalState, AuthorizedAmount = authorizedAmount, DenialCode = denialCode };
+        PaymentAttemptDto updated = current with
+        {
+            State = finalState, AuthorizedAmount = authorizedAmount, DenialCode = denialCode,
+            ProcessedAt = processedAt, PendingAction = pendingAction
+        };
         return new ProcessAttemptResult(ProcessAttemptResultCode.Processed, updated);
     }
 
@@ -127,8 +155,7 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
-            "FROM PaymentAttempts WHERE State = 0 AND ChosenOutcome IS NOT NULL";
+            SelectAttempt + "WHERE pa.State = 0 AND pa.ChosenOutcome IS NOT NULL";
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         List<PaymentAttemptDto> results = new List<PaymentAttemptDto>();
         while (await reader.ReadAsync())
@@ -165,8 +192,7 @@ public class PaymentRepository : IPaymentRepository
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
-            "FROM PaymentAttempts WHERE RequestingUsername = @username AND RequestKey = @requestKey";
+            SelectAttempt + "WHERE pa.RequestingUsername = @username AND pa.RequestKey = @requestKey";
         cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@requestKey", requestKey);
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
@@ -195,6 +221,13 @@ public class PaymentRepository : IPaymentRepository
         return value is null or DBNull ? null : (ChosenOutcome)Convert.ToInt32(value);
     }
 
+    // DATETIME columns store whole seconds; truncating here keeps responses equal to what is read back.
+    private static DateTime Now()
+    {
+        DateTime now = DateTime.Now;
+        return new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond);
+    }
+
     private static PaymentAttemptDto ReadAttempt(MySqlDataReader reader) =>
         new PaymentAttemptDto(
             reader.GetGuid("AttemptId"),
@@ -205,5 +238,7 @@ public class PaymentRepository : IPaymentRepository
             reader.GetDateTime("CreatedAt"),
             reader.IsDBNull(reader.GetOrdinal("AuthorizedAmount")) ? null : reader.GetInt32("AuthorizedAmount"),
             reader.IsDBNull(reader.GetOrdinal("ChosenOutcome")) ? null : (ChosenOutcome)reader.GetByte("ChosenOutcome"),
-            reader.IsDBNull(reader.GetOrdinal("DenialCode")) ? null : reader.GetString("DenialCode"));
+            reader.IsDBNull(reader.GetOrdinal("DenialCode")) ? null : reader.GetString("DenialCode"),
+            reader.IsDBNull(reader.GetOrdinal("ProcessedAt")) ? null : reader.GetDateTime("ProcessedAt"),
+            reader.IsDBNull(reader.GetOrdinal("PendingAction")) ? null : (PendingActionType)reader.GetByte("PendingAction"));
 }
