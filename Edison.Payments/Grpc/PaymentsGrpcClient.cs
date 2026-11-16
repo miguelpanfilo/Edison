@@ -1,7 +1,7 @@
 using Edison.Payments.Configuration;
-using Edison.Server.Grpc;
 using Grpc.Core;
 using Grpc.Net.Client;
+using PrincipalGrpc = Edison.Server.Grpc;
 
 namespace Edison.Payments.Grpc;
 
@@ -22,11 +22,11 @@ public class PaymentsGrpcClient
         Guid attemptId, Guid reservationId, string username, CancellationToken cancellationToken = default)
     {
         using GrpcChannel channel = GrpcChannel.ForAddress(_url);
-        Payments.PaymentsClient client = new Payments.PaymentsClient(channel);
+        PrincipalGrpc.Payments.PaymentsClient client = new PrincipalGrpc.Payments.PaymentsClient(channel);
         Metadata headers = new Metadata { { "x-internal-key", _internalKey } };
 
-        InitiatePaymentResponse response = await client.InitiatePaymentAsync(
-            new InitiatePaymentRequest
+        PrincipalGrpc.InitiatePaymentResponse response = await client.InitiatePaymentAsync(
+            new PrincipalGrpc.InitiatePaymentRequest
             {
                 AttemptId = attemptId.ToString(),
                 ReservationId = reservationId.ToString(),
@@ -43,11 +43,11 @@ public class PaymentsGrpcClient
         Guid attemptId, Guid reservationId, CancellationToken cancellationToken = default)
     {
         using GrpcChannel channel = GrpcChannel.ForAddress(_url);
-        Payments.PaymentsClient client = new Payments.PaymentsClient(channel);
+        PrincipalGrpc.Payments.PaymentsClient client = new PrincipalGrpc.Payments.PaymentsClient(channel);
         Metadata headers = new Metadata { { "x-internal-key", _internalKey } };
 
-        ReleaseAttemptResponse response = await client.ReleaseAttemptAsync(
-            new ReleaseAttemptRequest
+        PrincipalGrpc.ReleaseAttemptResponse response = await client.ReleaseAttemptAsync(
+            new PrincipalGrpc.ReleaseAttemptRequest
             {
                 AttemptId = attemptId.ToString(),
                 ReservationId = reservationId.ToString()

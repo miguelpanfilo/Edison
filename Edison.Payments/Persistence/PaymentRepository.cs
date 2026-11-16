@@ -51,6 +51,72 @@ public class PaymentRepository : IPaymentRepository
         }
     }
 
+    public async Task<PaymentAttemptDto?> GetByAttemptIdAsync(Guid attemptId)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount " +
+            "FROM PaymentAttempts WHERE AttemptId = @attemptId";
+        cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+        return ReadAttempt(reader);
+    }
+
+    public async Task<ProcessAttemptResult> ProcessAsync(
+        Guid attemptId, PaymentState finalState, int authorizedAmount, PendingActionType pendingAction)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlTransaction tx = await conn.BeginTransactionAsync();
+
+        await using MySqlCommand lockCmd = conn.CreateCommand();
+        lockCmd.Transaction = tx;
+        lockCmd.CommandText =
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount " +
+            "FROM PaymentAttempts WHERE AttemptId = @attemptId FOR UPDATE";
+        lockCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await using MySqlDataReader lockReader = await lockCmd.ExecuteReaderAsync();
+        if (!await lockReader.ReadAsync())
+        {
+            await tx.RollbackAsync();
+            return new ProcessAttemptResult(ProcessAttemptResultCode.AttemptNotFound, null);
+        }
+        PaymentAttemptDto current = ReadAttempt(lockReader);
+        await lockReader.CloseAsync();
+
+        if (current.State != PaymentState.Pending)
+        {
+            await tx.RollbackAsync();
+            return new ProcessAttemptResult(ProcessAttemptResultCode.AlreadyProcessed, current);
+        }
+
+        await using MySqlCommand updateCmd = conn.CreateCommand();
+        updateCmd.Transaction = tx;
+        updateCmd.CommandText =
+            "UPDATE PaymentAttempts SET State = @state, AuthorizedAmount = @amount WHERE AttemptId = @attemptId";
+        updateCmd.Parameters.AddWithValue("@state", (int)finalState);
+        updateCmd.Parameters.AddWithValue("@amount", authorizedAmount);
+        updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await updateCmd.ExecuteNonQueryAsync();
+
+        await using MySqlCommand actionCmd = conn.CreateCommand();
+        actionCmd.Transaction = tx;
+        actionCmd.CommandText =
+            "INSERT INTO PendingPaymentActions (Id, AttemptId, ActionType, CreatedAt) " +
+            "VALUES (@id, @attemptId, @actionType, @createdAt)";
+        actionCmd.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
+        actionCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        actionCmd.Parameters.AddWithValue("@actionType", (int)pendingAction);
+        actionCmd.Parameters.AddWithValue("@createdAt", DateTime.Now);
+        await actionCmd.ExecuteNonQueryAsync();
+
+        await tx.CommitAsync();
+        PaymentAttemptDto updated = current with { State = finalState, AuthorizedAmount = authorizedAmount };
+        return new ProcessAttemptResult(ProcessAttemptResultCode.Processed, updated);
+    }
+
     private static async Task<PaymentAttemptDto?> ReadByRequestKeyAsync(MySqlConnection conn, string username, string requestKey)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
@@ -62,7 +128,11 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             return null;
-        return new PaymentAttemptDto(
+        return ReadAttempt(reader);
+    }
+
+    private static PaymentAttemptDto ReadAttempt(MySqlDataReader reader) =>
+        new PaymentAttemptDto(
             reader.GetGuid("AttemptId"),
             reader.GetString("RequestKey"),
             reader.GetGuid("ReservationId"),
@@ -70,5 +140,4 @@ public class PaymentRepository : IPaymentRepository
             (PaymentState)reader.GetByte("State"),
             reader.GetDateTime("CreatedAt"),
             reader.IsDBNull(reader.GetOrdinal("AuthorizedAmount")) ? null : reader.GetInt32("AuthorizedAmount"));
-    }
 }
