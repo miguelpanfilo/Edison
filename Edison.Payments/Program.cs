@@ -103,6 +103,19 @@ app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, Process
     if (attempt.State != PaymentState.Pending)
         return Results.Ok(ToResponse(attempt));
 
+    ChosenOutcome requestedOutcome = string.Equals(req.Outcome, "rejected", StringComparison.OrdinalIgnoreCase)
+        ? ChosenOutcome.Rejected
+        : ChosenOutcome.Accredited;
+
+    ChosenOutcome? committed = await paymentRepo.CommitChosenOutcomeAsync(attemptId, requestedOutcome);
+    if (committed is null)
+    {
+        PaymentAttemptDto? current = await paymentRepo.GetByAttemptIdAsync(attemptId);
+        return current is null
+            ? Results.Json(new ErrorResponse("not_found", "Intento no encontrado."), statusCode: 404)
+            : Results.Ok(ToResponse(current));
+    }
+
     InitiatePaymentResult grpcResult;
     try
     {
@@ -123,7 +136,7 @@ app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, Process
         pendingAction = PendingActionType.Release;
         authorizedAmount = 0;
     }
-    else if (string.Equals(req.Outcome, "rejected", StringComparison.OrdinalIgnoreCase))
+    else if (committed == ChosenOutcome.Rejected)
     {
         finalState = PaymentState.Rejected;
         pendingAction = PendingActionType.Release;

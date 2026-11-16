@@ -37,7 +37,7 @@ public class PaymentRepository : IPaymentRepository
 
             return new CreateAttemptResult(
                 CreateAttemptResultCode.Created,
-                new PaymentAttemptDto(attemptId, requestKey, reservationId, username, PaymentState.Pending, DateTime.Now, null));
+                new PaymentAttemptDto(attemptId, requestKey, reservationId, username, PaymentState.Pending, DateTime.Now, null, null));
         }
         catch (MySqlException ex) when (ex.Number == 1062)
         {
@@ -56,7 +56,7 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount " +
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome " +
             "FROM PaymentAttempts WHERE AttemptId = @attemptId";
         cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
@@ -74,7 +74,7 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlCommand lockCmd = conn.CreateCommand();
         lockCmd.Transaction = tx;
         lockCmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount " +
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome " +
             "FROM PaymentAttempts WHERE AttemptId = @attemptId FOR UPDATE";
         lockCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
         await using MySqlDataReader lockReader = await lockCmd.ExecuteReaderAsync();
@@ -121,7 +121,7 @@ public class PaymentRepository : IPaymentRepository
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount " +
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome " +
             "FROM PaymentAttempts WHERE RequestingUsername = @username AND RequestKey = @requestKey";
         cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@requestKey", requestKey);
@@ -129,6 +129,26 @@ public class PaymentRepository : IPaymentRepository
         if (!await reader.ReadAsync())
             return null;
         return ReadAttempt(reader);
+    }
+
+    public async Task<ChosenOutcome?> CommitChosenOutcomeAsync(Guid attemptId, ChosenOutcome outcome)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+
+        await using MySqlCommand updateCmd = conn.CreateCommand();
+        updateCmd.CommandText =
+            "UPDATE PaymentAttempts SET ChosenOutcome = @outcome " +
+            "WHERE AttemptId = @attemptId AND State = 0 AND ChosenOutcome IS NULL";
+        updateCmd.Parameters.AddWithValue("@outcome", (int)outcome);
+        updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await updateCmd.ExecuteNonQueryAsync();
+
+        await using MySqlCommand readCmd = conn.CreateCommand();
+        readCmd.CommandText =
+            "SELECT ChosenOutcome FROM PaymentAttempts WHERE AttemptId = @attemptId AND State = 0";
+        readCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        object? value = await readCmd.ExecuteScalarAsync();
+        return value is null or DBNull ? null : (ChosenOutcome)Convert.ToInt32(value);
     }
 
     private static PaymentAttemptDto ReadAttempt(MySqlDataReader reader) =>
@@ -139,5 +159,6 @@ public class PaymentRepository : IPaymentRepository
             reader.GetString("RequestingUsername"),
             (PaymentState)reader.GetByte("State"),
             reader.GetDateTime("CreatedAt"),
-            reader.IsDBNull(reader.GetOrdinal("AuthorizedAmount")) ? null : reader.GetInt32("AuthorizedAmount"));
+            reader.IsDBNull(reader.GetOrdinal("AuthorizedAmount")) ? null : reader.GetInt32("AuthorizedAmount"),
+            reader.IsDBNull(reader.GetOrdinal("ChosenOutcome")) ? null : (ChosenOutcome)reader.GetByte("ChosenOutcome"));
 }
