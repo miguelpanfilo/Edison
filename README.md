@@ -773,6 +773,11 @@ El `attemptId` lo genera el servidor e identifica el intento de ahí en adelante
 
 Para una base existente, aplicar `migrations/009-payment-attempts.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
+### Colección Postman
+
+Los endpoints REST del servidor principal y del servidor de pagos se prueban con la colección de la carpeta `postman/`, que cumple el rol del cliente web de pagos. La guía de importación, autenticación y ejecución está en [`postman/README.md`](postman/README.md).
+
+### Construir las imágenes por separado
 #### Servidor de comprobantes de venta
 
 El servidor de comprobantes (`Edison.Receipts`) es un worker de consola sin menú. Consume `comprobantes.ventas` con `EventConsumer` y, por cada `venta.registrada`, escribe `venta-{saleId}.txt` en una carpeta configurable. No tiene base de datos ni consulta al principal: todos los datos salen del evento, que ya trae el modelo, la descripción y el importe del momento de la venta. Por eso modificar o dar de baja el vehículo después no cambia el comprobante.
