@@ -89,6 +89,22 @@ services:
       mysql:
         condition: service_healthy
 
+  # Sin container_name ni puertos publicados: se escala con `docker compose up -d --scale receipts=N`.
+  receipts:
+    image: edison-receipts
+    build:
+      context: .
+      dockerfile: Edison.Receipts/Dockerfile
+    env_file:
+      - receipts.env.variables
+      - path: receipts.env
+        required: false
+    volumes:
+      - ./Comprobantes/Ventas:/app/comprobantes-ventas
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
   mysql:
     image: mysql:8.0
     env_file:
