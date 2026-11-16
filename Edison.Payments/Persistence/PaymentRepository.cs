@@ -5,7 +5,6 @@ namespace Edison.Payments.Persistence;
 
 public class PaymentRepository : IPaymentRepository
 {
-    // Each attempt has at most one pending action, so the join returns one row per attempt.
     private const string SelectAttempt =
         "SELECT pa.AttemptId, pa.RequestKey, pa.ReservationId, pa.RequestingUsername, pa.State, pa.CreatedAt, " +
         "pa.AuthorizedAmount, pa.ChosenOutcome, pa.DenialCode, pa.ProcessedAt, ppa.ActionType AS PendingAction " +
@@ -221,7 +220,6 @@ public class PaymentRepository : IPaymentRepository
         return value is null or DBNull ? null : (ChosenOutcome)Convert.ToInt32(value);
     }
 
-    // DATETIME columns store whole seconds; truncating here keeps responses equal to what is read back.
     private static DateTime Now()
     {
         DateTime now = DateTime.Now;
