@@ -1,6 +1,5 @@
 using Edison.Payments.Grpc;
 using Edison.Payments.Persistence.Interfaces;
-using Grpc.Core;
 
 namespace Edison.Payments.Recovery;
 
@@ -11,11 +10,16 @@ public class PendingAttemptsRecoveryService : BackgroundService
 
     private readonly IPaymentRepository _repository;
     private readonly PaymentsGrpcClient _grpcClient;
+    private readonly ILogger<PendingAttemptsRecoveryService> _logger;
 
-    public PendingAttemptsRecoveryService(IPaymentRepository repository, PaymentsGrpcClient grpcClient)
+    public PendingAttemptsRecoveryService(
+        IPaymentRepository repository,
+        PaymentsGrpcClient grpcClient,
+        ILogger<PendingAttemptsRecoveryService> logger)
     {
         _repository = repository;
         _grpcClient = grpcClient;
+        _logger = logger;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -31,7 +35,16 @@ public class PendingAttemptsRecoveryService : BackgroundService
 
     private async Task RetryPendingAttemptsAsync(CancellationToken cancellationToken)
     {
-        IEnumerable<PaymentAttemptDto> pending = await _repository.GetPendingWithChosenOutcomeAsync();
+        IEnumerable<PaymentAttemptDto> pending;
+        try
+        {
+            pending = await _repository.GetPendingWithChosenOutcomeAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Error al leer intentos pendientes de recuperación. Se reintenta en el próximo ciclo.");
+            return;
+        }
 
         foreach (PaymentAttemptDto attempt in pending)
         {
@@ -68,9 +81,9 @@ public class PendingAttemptsRecoveryService : BackgroundService
 
                 await _repository.ProcessAsync(attempt.AttemptId, finalState, authorizedAmount, pendingAction);
             }
-            catch (RpcException)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Error de conectividad: se reintenta en el próximo ciclo
+                _logger.LogError(ex, "Error al retomar intento {AttemptId}. Se reintenta en el próximo ciclo.", attempt.AttemptId);
             }
         }
     }

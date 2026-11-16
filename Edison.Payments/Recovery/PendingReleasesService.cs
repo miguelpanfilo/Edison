@@ -1,6 +1,5 @@
 using Edison.Payments.Grpc;
 using Edison.Payments.Persistence.Interfaces;
-using Grpc.Core;
 
 namespace Edison.Payments.Recovery;
 
@@ -11,11 +10,16 @@ public class PendingReleasesService : BackgroundService
 
     private readonly IPaymentRepository _repository;
     private readonly PaymentsGrpcClient _grpcClient;
+    private readonly ILogger<PendingReleasesService> _logger;
 
-    public PendingReleasesService(IPaymentRepository repository, PaymentsGrpcClient grpcClient)
+    public PendingReleasesService(
+        IPaymentRepository repository,
+        PaymentsGrpcClient grpcClient,
+        ILogger<PendingReleasesService> logger)
     {
         _repository = repository;
         _grpcClient = grpcClient;
+        _logger = logger;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -31,7 +35,16 @@ public class PendingReleasesService : BackgroundService
 
     private async Task ProcessPendingReleasesAsync(CancellationToken cancellationToken)
     {
-        IEnumerable<PendingReleaseDto> releases = await _repository.GetPendingReleasesAsync();
+        IEnumerable<PendingReleaseDto> releases;
+        try
+        {
+            releases = await _repository.GetPendingReleasesAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Error al leer liberaciones pendientes. Se reintenta en el próximo ciclo.");
+            return;
+        }
 
         foreach (PendingReleaseDto release in releases)
         {
@@ -46,9 +59,9 @@ public class PendingReleasesService : BackgroundService
                 if (result.Released)
                     await _repository.DeletePendingActionAsync(release.ActionId);
             }
-            catch (RpcException)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Error de conectividad: se reintenta en el próximo ciclo
+                _logger.LogError(ex, "Error al procesar liberación para intento {AttemptId}. Se reintenta en el próximo ciclo.", release.AttemptId);
             }
         }
     }
