@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
+using Edison.Common.Models;
 using Edison.Server.Configuration;
 using Edison.Server.Events;
 using Edison.Server.Grpc;
@@ -48,6 +49,8 @@ CatalogSocketHub catalogHub = new CatalogSocketHub(vehicleRepo, catalogNotifier)
 IReservationRepository reservationRepo = new ReservationRepository(restDb, outboxRepo);
 ReceiptService receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
 IReservationService reservationService = new ReservationService(vehicleRepo, reservationRepo, ServerConfig.ReservationConfirmationSeconds, receiptService, catalogNotifier);
+
+ISaleService saleService = new SaleService(new SaleRepository(restDb, outboxRepo));
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(opts =>
@@ -139,6 +142,47 @@ app.MapGet("/reservations/me", async (ClaimsPrincipal user) =>
     return Results.Ok(result);
 }).RequireAuthorization();
 
+app.MapPost("/webhook/acreditacion", async (AccreditationRequest req, HttpContext ctx) =>
+{
+    string? key = ctx.Request.Headers["x-internal-key"].FirstOrDefault();
+    if (!string.Equals(key, ServerConfig.InternalApiKey, StringComparison.Ordinal))
+        return Results.Json(new ErrorResponse("unauthorized", "Clave interna inválida."), statusCode: 401);
+
+    if (req.PaymentId == Guid.Empty || req.ReservationId == Guid.Empty || req.Amount <= 0)
+        return Results.Json(new ErrorResponse("invalid_data", "Datos de entrada inválidos."), statusCode: 422);
+
+    AuthorizedAttemptDto? attempt;
+    Edison.Common.Protocol.StatusCode status;
+    SaleDto? sale;
+    try
+    {
+        attempt = await authorizationRepo.GetActiveAttemptByIdAsync(req.PaymentId);
+        if (attempt is null || attempt.ReservationId != req.ReservationId)
+            return Results.Json(new ErrorResponse("attempt_not_found", "Intento autorizado no encontrado para esta reserva."), statusCode: 422);
+        if (attempt.AuthorizedAmount != req.Amount)
+            return Results.Json(new ErrorResponse("amount_mismatch", "El importe no coincide con el intento autorizado."), statusCode: 422);
+        if (req.SoldAt == default || req.SoldAt > DateTime.Now || req.SoldAt < attempt.AuthorizedAt)
+            return Results.Json(new ErrorResponse("invalid_data", "Fecha de venta inválida."), statusCode: 422);
+
+        (status, sale) = await saleService.RegisterAsync(req.PaymentId, req.ReservationId, req.Amount, req.SoldAt);
+    }
+    catch (MySqlException)
+    {
+        return Results.Json(new ErrorResponse("temporary_failure", "Error temporal, reintente más tarde."), statusCode: 503);
+    }
+    catch (TimeoutException)
+    {
+        return Results.Json(new ErrorResponse("temporary_failure", "Error temporal, reintente más tarde."), statusCode: 503);
+    }
+    return status switch
+    {
+        Edison.Common.Protocol.StatusCode.Ok => Results.Ok(new { saleId = sale!.Id }),
+        Edison.Common.Protocol.StatusCode.Conflict => Results.Json(
+            new ErrorResponse("conflict", "La reserva ya fue vendida con un pago diferente."), statusCode: 409),
+        _ => Results.Json(new ErrorResponse("unprocessable", "La reserva no puede ser vendida."), statusCode: 422)
+    };
+});
+
 using CancellationTokenSource shutdown = new CancellationTokenSource();
 app.Lifetime.ApplicationStopping.Register(() => shutdown.Cancel());
 
@@ -197,3 +241,4 @@ record LoginRequest(string Username, string Password);
 record ErrorResponse(string Code, string Message);
 record CatalogItemResponse(string ModelName, int Price, int AvailableUnits, long Version);
 record MyReservationResponse(Guid Id, string VehicleModelName, string State, int? ReservedPrice, string PaymentCondition);
+record AccreditationRequest(Guid PaymentId, Guid ReservationId, int Amount, DateTime SoldAt);
