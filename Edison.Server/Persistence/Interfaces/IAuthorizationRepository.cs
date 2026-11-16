@@ -4,6 +4,7 @@ public interface IAuthorizationRepository
 {
     Task<AuthorizationResult> AuthorizeAsync(Guid attemptId, Guid reservationId, string username);
     Task<AuthorizedAttemptDto?> GetByAttemptIdAsync(Guid attemptId);
+    Task<AuthorizedAttemptDto?> GetActiveAttemptByIdAsync(Guid attemptId);
     Task<ReleaseResult> ReleaseAttemptAsync(Guid attemptId, Guid reservationId);
 }
 
