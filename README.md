@@ -809,8 +809,8 @@ El resultado se guarda una sola vez. Procesar de nuevo un intento que ya tiene e
 | Respuesta | Cuándo |
 |---|---|
 | `200 OK` | Devuelve el intento con su estado final |
-| `503 temporary_failure` | El principal no responde (gRPC `Unavailable` o `DeadlineExceeded`). El intento sigue `Pending` con el `outcome` guardado; se puede reintentar |
-| `500 internal_error` | El principal rechazó la llamada por otro motivo, por ejemplo `Unauthenticated` si `EDISON_CLAVE_INTERNA` no coincide. Reintentar no sirve: hay que revisar la configuración. El intento sigue `Pending` |
+| `503 temporary_failure` | El principal no responde (gRPC `Unavailable` o `DeadlineExceeded`). El intento sigue `Pending` con el `outcome` guardado; la [recuperación](#servidor-de-pagos-recuperación-de-pendientes) lo termina sola cuando el principal vuelve |
+| `500 internal_error` | El principal rechazó la llamada por otro motivo, por ejemplo `Unauthenticated` si `EDISON_CLAVE_INTERNA` no coincide. Hay que revisar la configuración. El intento sigue `Pending` y la recuperación lo reintenta |
 | `404 not_found` | El intento no existe o es de otro usuario |
 | `422 invalid_data` | `outcome` ausente o distinto de `accredited` / `rejected` |
 | `401 unauthorized` | Token ausente, inválido o vencido |
@@ -825,9 +825,38 @@ En los dos casos de error del principal, el servicio escribe en la consola el c�
 
 **Consultar un intento.** `GET /payments/{attemptId}` devuelve el intento con el mismo formato: `Pending` mientras no tenga resultado, o su estado final. Responde `404` si el intento no existe o es de otro usuario.
 
-**Acciones pendientes.** `PendingPaymentActions` guarda una fila por intento con la acción que falta hacer: `0` (webhook de acreditación al principal) o `1` (liberación del intento en el principal). Se escribe en la misma transacción que el estado final, así que no puede quedar un resultado sin su acción. El envío del webhook, la liberación y la recuperación al arrancar no forman parte de este servicio todavía.
+**Acciones pendientes.** `PendingPaymentActions` guarda una fila por intento con la acción que falta hacer: `0` (webhook de acreditación al principal) o `1` (liberación del intento en el principal). Se escribe en la misma transacción que el estado final, así que no puede quedar un resultado sin su acción. Las liberaciones las envía la [recuperación de pendientes](#servidor-de-pagos-recuperación-de-pendientes); el envío del webhook todavía no está implementado.
 
 Para una base existente, aplicar `migrations/009-payment-attempts.sql`, `migrations/011-pending-payment-actions.sql`, `migrations/012-payment-chosen-outcome.sql` y `migrations/013-payment-denial-code.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
+
+#### Servidor de pagos: recuperación de pendientes
+
+El servicio de pagos corre dos tareas en segundo plano. Las dos empiezan 5 segundos después de arrancar y se repiten mientras el servicio esté encendido, así que también retoman lo que quedó pendiente por un reinicio o por una caída del principal.
+
+| Tarea | Cada | Qué busca | Qué hace |
+|---|---|---|---|
+| Intentos pendientes | 30 s | Intentos `Pending` con un `outcome` ya elegido: se pidió procesarlos, pero no llegó a guardarse el resultado | Vuelve a pedir la autorización al principal con el mismo `attemptId` y guarda el resultado igual que `POST /payments/{attemptId}/process` |
+| Liberaciones pendientes | 15 s | Filas `1` de `PendingPaymentActions` | Llama a `ReleaseAttempt` en el principal y, cuando confirma la liberación, borra la fila |
+
+Las dos tareas usan la misma lógica que el endpoint (`Edison.Payments/Processing/PaymentProcessor.cs`), así que un intento recuperado termina en el mismo estado que si se hubiera procesado sin cortes:
+
+- **Mismo intento, un solo resultado.** El principal registra la autorización por `attemptId`: si ya la había dado antes de la caída, responde con el mismo importe y no autoriza dos veces. El estado final se guarda con `SELECT … FOR UPDATE` y solo si el intento sigue `Pending`, así que un intento que ya tiene resultado no se recalcula ni se vuelve a simular.
+- **Se usa el `outcome` guardado.** La recuperación aplica el `outcome` que eligió el usuario, no uno nuevo.
+- **Los intentos sin `outcome` no se tocan.** Un intento creado con `POST /payments` y nunca procesado queda `Pending` hasta que el usuario lo procese.
+- **Nada se borra por error.** Si el principal no responde, el intento o la liberación siguen pendientes y se reintentan en el próximo ciclo. Una liberación se borra solo cuando el principal responde que liberó el intento, aunque ya estuviera liberado. Si responde que no lo liberó (`AttemptNotFound`, `WrongAttempt` o `AlreadySold`), la fila se conserva y se registra una advertencia.
+- **No hay liberación por antigüedad.** Un intento pendiente nunca se libera ni se rechaza por el tiempo que lleva esperando.
+- **Apagado limpio.** Al detener el servicio (`Ctrl+C` o `docker stop`), las tareas cortan la llamada en curso y terminan; lo que no se completó sigue pendiente en MySQL para el próximo arranque.
+
+Mensajes en la consola:
+
+```text
+info: Edison.Payments.Recovery.PendingAttemptsRecoveryService[0]
+      Intento 3347d2ff-cfcc-4039-9bda-fce14ebf6ef5 retomado: Accredited.
+warn: Edison.Payments.Recovery.PendingReleasesService[0]
+      No se pudo liberar el intento 4e2cb433-958d-493c-9af4-120bb44da6d3: Unavailable - Error connecting to subchannel. Se reintenta en el próximo ciclo.
+info: Edison.Payments.Recovery.PendingReleasesService[0]
+      Intento 4e2cb433-958d-493c-9af4-120bb44da6d3 liberado en el principal.
+```
 
 #### Servidor principal: catálogo en tiempo real por WebSocket
 
