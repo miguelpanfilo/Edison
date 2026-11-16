@@ -61,7 +61,17 @@ CREATE TABLE IF NOT EXISTS PaymentAttempts (
     State TINYINT NOT NULL DEFAULT 0,
     CreatedAt DATETIME NOT NULL,
     AuthorizedAmount INT NULL,
+    ChosenOutcome TINYINT NULL,
+    DenialCode VARCHAR(50) NULL,
     UNIQUE KEY uq_payment_request_key (RequestingUsername, RequestKey)
+);
+
+CREATE TABLE IF NOT EXISTS PendingPaymentActions (
+    Id CHAR(36) PRIMARY KEY,
+    AttemptId CHAR(36) NOT NULL,
+    ActionType TINYINT NOT NULL,
+    CreatedAt DATETIME NOT NULL,
+    UNIQUE KEY uq_pending_attempt_action (AttemptId, ActionType)
 );
 
 CREATE TABLE IF NOT EXISTS Historial (

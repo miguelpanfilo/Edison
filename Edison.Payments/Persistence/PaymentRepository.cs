@@ -37,7 +37,7 @@ public class PaymentRepository : IPaymentRepository
 
             return new CreateAttemptResult(
                 CreateAttemptResultCode.Created,
-                new PaymentAttemptDto(attemptId, requestKey, reservationId, username, PaymentState.Pending, DateTime.Now, null));
+                new PaymentAttemptDto(attemptId, requestKey, reservationId, username, PaymentState.Pending, DateTime.Now, null, null, null));
         }
         catch (MySqlException ex) when (ex.Number == 1062)
         {
@@ -51,24 +51,120 @@ public class PaymentRepository : IPaymentRepository
         }
     }
 
+    public async Task<PaymentAttemptDto?> GetByAttemptIdAsync(Guid attemptId)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
+            "FROM PaymentAttempts WHERE AttemptId = @attemptId";
+        cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+        return ReadAttempt(reader);
+    }
+
+    public async Task<ProcessAttemptResult> ProcessAsync(
+        Guid attemptId, PaymentState finalState, int? authorizedAmount, string? denialCode, PendingActionType? pendingAction)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlTransaction tx = await conn.BeginTransactionAsync();
+
+        await using MySqlCommand lockCmd = conn.CreateCommand();
+        lockCmd.Transaction = tx;
+        lockCmd.CommandText =
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
+            "FROM PaymentAttempts WHERE AttemptId = @attemptId FOR UPDATE";
+        lockCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await using MySqlDataReader lockReader = await lockCmd.ExecuteReaderAsync();
+        if (!await lockReader.ReadAsync())
+        {
+            await tx.RollbackAsync();
+            return new ProcessAttemptResult(ProcessAttemptResultCode.AttemptNotFound, null);
+        }
+        PaymentAttemptDto current = ReadAttempt(lockReader);
+        await lockReader.CloseAsync();
+
+        if (current.State != PaymentState.Pending)
+        {
+            await tx.RollbackAsync();
+            return new ProcessAttemptResult(ProcessAttemptResultCode.AlreadyProcessed, current);
+        }
+
+        await using MySqlCommand updateCmd = conn.CreateCommand();
+        updateCmd.Transaction = tx;
+        updateCmd.CommandText =
+            "UPDATE PaymentAttempts SET State = @state, AuthorizedAmount = @amount, DenialCode = @denialCode " +
+            "WHERE AttemptId = @attemptId";
+        updateCmd.Parameters.AddWithValue("@state", (int)finalState);
+        updateCmd.Parameters.AddWithValue("@amount", (object?)authorizedAmount ?? DBNull.Value);
+        updateCmd.Parameters.AddWithValue("@denialCode", (object?)denialCode ?? DBNull.Value);
+        updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await updateCmd.ExecuteNonQueryAsync();
+
+        if (pendingAction is not null)
+        {
+            await using MySqlCommand actionCmd = conn.CreateCommand();
+            actionCmd.Transaction = tx;
+            actionCmd.CommandText =
+                "INSERT INTO PendingPaymentActions (Id, AttemptId, ActionType, CreatedAt) " +
+                "VALUES (@id, @attemptId, @actionType, @createdAt)";
+            actionCmd.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
+            actionCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+            actionCmd.Parameters.AddWithValue("@actionType", (int)pendingAction.Value);
+            actionCmd.Parameters.AddWithValue("@createdAt", DateTime.Now);
+            await actionCmd.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
+        PaymentAttemptDto updated = current with { State = finalState, AuthorizedAmount = authorizedAmount, DenialCode = denialCode };
+        return new ProcessAttemptResult(ProcessAttemptResultCode.Processed, updated);
+    }
+
     private static async Task<PaymentAttemptDto?> ReadByRequestKeyAsync(MySqlConnection conn, string username, string requestKey)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount " +
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
             "FROM PaymentAttempts WHERE RequestingUsername = @username AND RequestKey = @requestKey";
         cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@requestKey", requestKey);
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             return null;
-        return new PaymentAttemptDto(
+        return ReadAttempt(reader);
+    }
+
+    public async Task<ChosenOutcome?> CommitChosenOutcomeAsync(Guid attemptId, ChosenOutcome outcome)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+
+        await using MySqlCommand updateCmd = conn.CreateCommand();
+        updateCmd.CommandText =
+            "UPDATE PaymentAttempts SET ChosenOutcome = @outcome " +
+            "WHERE AttemptId = @attemptId AND State = 0 AND ChosenOutcome IS NULL";
+        updateCmd.Parameters.AddWithValue("@outcome", (int)outcome);
+        updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await updateCmd.ExecuteNonQueryAsync();
+
+        await using MySqlCommand readCmd = conn.CreateCommand();
+        readCmd.CommandText =
+            "SELECT ChosenOutcome FROM PaymentAttempts WHERE AttemptId = @attemptId AND State = 0";
+        readCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        object? value = await readCmd.ExecuteScalarAsync();
+        return value is null or DBNull ? null : (ChosenOutcome)Convert.ToInt32(value);
+    }
+
+    private static PaymentAttemptDto ReadAttempt(MySqlDataReader reader) =>
+        new PaymentAttemptDto(
             reader.GetGuid("AttemptId"),
             reader.GetString("RequestKey"),
             reader.GetGuid("ReservationId"),
             reader.GetString("RequestingUsername"),
             (PaymentState)reader.GetByte("State"),
             reader.GetDateTime("CreatedAt"),
-            reader.IsDBNull(reader.GetOrdinal("AuthorizedAmount")) ? null : reader.GetInt32("AuthorizedAmount"));
-    }
+            reader.IsDBNull(reader.GetOrdinal("AuthorizedAmount")) ? null : reader.GetInt32("AuthorizedAmount"),
+            reader.IsDBNull(reader.GetOrdinal("ChosenOutcome")) ? null : (ChosenOutcome)reader.GetByte("ChosenOutcome"),
+            reader.IsDBNull(reader.GetOrdinal("DenialCode")) ? null : reader.GetString("DenialCode"));
 }

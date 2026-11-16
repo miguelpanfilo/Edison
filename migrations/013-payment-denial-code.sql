@@ -1,0 +1,1 @@
+ALTER TABLE PaymentAttempts ADD COLUMN DenialCode VARCHAR(50) NULL;

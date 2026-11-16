@@ -2,8 +2,10 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Edison.Payments.Configuration;
+using Edison.Payments.Grpc;
 using Edison.Payments.Persistence;
 using Edison.Payments.Persistence.Interfaces;
+using Grpc.Core;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -46,6 +48,7 @@ app.UseAuthorization();
 
 DatabaseConnection db = new DatabaseConnection(PaymentsConfig.DbConnectionString);
 IPaymentRepository paymentRepo = new PaymentRepository(db);
+PaymentsGrpcClient grpcClient = new PaymentsGrpcClient(PaymentsConfig.PrincipalGrpcUrl, PaymentsConfig.InternalApiKey);
 
 app.MapPost("/payments", async (PaymentRequest req, HttpContext ctx) =>
 {
@@ -70,6 +73,93 @@ app.MapPost("/payments", async (PaymentRequest req, HttpContext ctx) =>
     };
 }).RequireAuthorization();
 
+app.MapGet("/payments/{attemptId:guid}", async (Guid attemptId, HttpContext ctx) =>
+{
+    string? username = ctx.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    if (username is null)
+        return Results.Json(new ErrorResponse("unauthorized", "Token ausente, inválido o vencido."), statusCode: 401);
+
+    PaymentAttemptDto? attempt = await paymentRepo.GetByAttemptIdAsync(attemptId);
+    if (attempt is null || !string.Equals(attempt.RequestingUsername, username, StringComparison.OrdinalIgnoreCase))
+        return Results.Json(new ErrorResponse("not_found", "Intento no encontrado."), statusCode: 404);
+
+    return Results.Ok(ToResponse(attempt));
+}).RequireAuthorization();
+
+app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, ProcessRequest req, HttpContext ctx) =>
+{
+    string? username = ctx.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    if (username is null)
+        return Results.Json(new ErrorResponse("unauthorized", "Token ausente, inválido o vencido."), statusCode: 401);
+
+    if (!string.Equals(req.Outcome, "accredited", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(req.Outcome, "rejected", StringComparison.OrdinalIgnoreCase))
+        return Results.Json(new ErrorResponse("invalid_data", "outcome debe ser 'accredited' o 'rejected'."), statusCode: 422);
+
+    PaymentAttemptDto? attempt = await paymentRepo.GetByAttemptIdAsync(attemptId);
+    if (attempt is null || !string.Equals(attempt.RequestingUsername, username, StringComparison.OrdinalIgnoreCase))
+        return Results.Json(new ErrorResponse("not_found", "Intento no encontrado."), statusCode: 404);
+
+    if (attempt.State != PaymentState.Pending)
+        return Results.Ok(ToResponse(attempt));
+
+    ChosenOutcome requestedOutcome = string.Equals(req.Outcome, "rejected", StringComparison.OrdinalIgnoreCase)
+        ? ChosenOutcome.Rejected
+        : ChosenOutcome.Accredited;
+
+    ChosenOutcome? committed = await paymentRepo.CommitChosenOutcomeAsync(attemptId, requestedOutcome);
+    if (committed is null)
+    {
+        PaymentAttemptDto? current = await paymentRepo.GetByAttemptIdAsync(attemptId);
+        return current is null
+            ? Results.Json(new ErrorResponse("not_found", "Intento no encontrado."), statusCode: 404)
+            : Results.Ok(ToResponse(current));
+    }
+
+    InitiatePaymentResult grpcResult;
+    try
+    {
+        grpcResult = await grpcClient.InitiatePaymentAsync(attemptId, attempt.ReservationId, username);
+    }
+    catch (RpcException ex)
+    {
+        Console.Error.WriteLine($"Error al llamar al principal por gRPC: {ex.StatusCode} - {ex.Status.Detail}");
+        return ex.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded
+            ? Results.Json(new ErrorResponse("temporary_failure", "Error temporal al contactar al principal, reintente más tarde."), statusCode: 503)
+            : Results.Json(new ErrorResponse("internal_error", "No se pudo procesar el pago por un error interno."), statusCode: 500);
+    }
+
+    PaymentState finalState;
+    PendingActionType? pendingAction;
+    int? authorizedAmount;
+    string? denialCode = null;
+
+    if (!grpcResult.Authorized)
+    {
+        finalState = PaymentState.AuthorizationDenied;
+        pendingAction = null;
+        authorizedAmount = null;
+        denialCode = grpcResult.Code;
+    }
+    else if (committed == ChosenOutcome.Rejected)
+    {
+        finalState = PaymentState.Rejected;
+        pendingAction = PendingActionType.Release;
+        authorizedAmount = grpcResult.Amount;
+    }
+    else
+    {
+        finalState = PaymentState.Accredited;
+        pendingAction = PendingActionType.Webhook;
+        authorizedAmount = grpcResult.Amount;
+    }
+
+    ProcessAttemptResult result = await paymentRepo.ProcessAsync(attemptId, finalState, authorizedAmount, denialCode, pendingAction);
+    return result.Code == ProcessAttemptResultCode.AttemptNotFound
+        ? Results.Json(new ErrorResponse("not_found", "Intento no encontrado."), statusCode: 404)
+        : Results.Ok(ToResponse(result.Attempt!));
+}).RequireAuthorization();
+
 Console.WriteLine($"Servidor de pagos escuchando en el puerto {PaymentsConfig.RestPort}.");
 await app.RunAsync();
 Console.WriteLine("Servidor de pagos cerrado.");
@@ -79,8 +169,11 @@ static object ToResponse(PaymentAttemptDto attempt) => new
     attemptId = attempt.AttemptId,
     reservationId = attempt.ReservationId,
     requestKey = attempt.RequestKey,
-    state = attempt.State.ToString()
+    state = attempt.State.ToString(),
+    authorizedAmount = attempt.AuthorizedAmount,
+    denialCode = attempt.DenialCode
 };
 
 record PaymentRequest(Guid ReservationId, string RequestKey);
+record ProcessRequest(string Outcome);
 record ErrorResponse(string Code, string Message);

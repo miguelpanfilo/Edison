@@ -726,7 +726,7 @@ Se pueden abrir varios clientes administrativos a la vez, cada uno con su propia
 
 #### Servidor de pagos: solicitudes de pago
 
-El servicio de pagos (`Edison.Payments`) expone una API REST en el puerto `EDISON_PAGOS_PUERTO_REST` (`5004`). Guarda sus intentos en la tabla propia `PaymentAttempts`, dentro de la misma base MySQL, y no lee las tablas de usuarios, vehículos ni reservas del principal.
+El servicio de pagos (`Edison.Payments`) expone una API REST en el puerto `EDISON_PAGOS_PUERTO_REST` (`5004`). Guarda sus intentos en las tablas propias `PaymentAttempts` y `PendingPaymentActions`, dentro de la misma base MySQL, y no lee las tablas de usuarios, vehículos ni reservas del principal. Para autorizar un pago llama por gRPC al principal (`Payments.InitiatePayment`).
 
 | Variable | Descripción | Valor por defecto |
 |---|---|---|
@@ -735,10 +735,12 @@ El servicio de pagos (`Edison.Payments`) expone una API REST en el puerto `EDISO
 | `EDISON_JWT_CLAVE` | Clave de firma de los tokens, de al menos 32 caracteres | **requerida** |
 | `EDISON_JWT_EMISOR` | Emisor esperado (`iss`) | `edison` |
 | `EDISON_JWT_DESTINATARIO` | Destinatario esperado (`aud`) | `edison` |
+| `EDISON_PRINCIPAL_GRPC` | Dirección gRPC del principal, para autorizar pagos | **requerida** |
+| `EDISON_CLAVE_INTERNA` | Clave enviada en `x-internal-key`; la misma del principal | **requerida** |
 
-Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos valores JWT que `server.env.variables`.
+Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos valores JWT y la misma `EDISON_CLAVE_INTERNA` que `server.env.variables`, y `EDISON_PRINCIPAL_GRPC=http://server:5002`.
 
-**Almacenamiento propio.** Pagos se conecta a la misma base y con el mismo usuario MySQL que el principal, pero sus consultas solo usan `PaymentAttempts` (`Edison.Payments/Persistence/PaymentRepository.cs`). No hay un usuario MySQL aparte con permisos restringidos: que no toque las tablas del principal lo garantiza el código, no la base.
+**Almacenamiento propio.** Pagos se conecta a la misma base y con el mismo usuario MySQL que el principal, pero sus consultas solo usan `PaymentAttempts` y `PendingPaymentActions` (`Edison.Payments/Persistence/PaymentRepository.cs`). No hay un usuario MySQL aparte con permisos restringidos: que no toque las tablas del principal lo garantiza el código, no la base.
 
 **Autenticación.** Cada pedido lleva el token que emite el principal en `POST /auth/login`, en el header `Authorization: Bearer <token>`. El servicio valida firma, emisor, destinatario y vencimiento, y toma el usuario del claim `sub`: el usuario nunca viaja en el cuerpo. Sin token, o con uno inválido o vencido, responde `401` y no crea ninguna fila.
 
@@ -751,7 +753,7 @@ Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos v
 El intento se guarda en estado `Pending` antes de cualquier autorización remota. La respuesta:
 
 ```json
-{ "attemptId": "46e4b216-ccc7-4ffa-8d2e-51a17fc609db", "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31", "state": "Pending" }
+{ "attemptId": "46e4b216-ccc7-4ffa-8d2e-51a17fc609db", "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31", "state": "Pending", "authorizedAmount": null, "denialCode": null }
 ```
 
 | Respuesta | Cuándo |
@@ -772,7 +774,60 @@ Los errores usan el mismo formato que el principal: `{ "code": "...", "message":
 
 El `attemptId` lo genera el servidor e identifica el intento de ahí en adelante: es el `attempt_id` que se envía al principal en `InitiatePayment`. Los intentos quedan en MySQL, así que siguen existiendo después de reiniciar el servicio.
 
-Para una base existente, aplicar `migrations/009-payment-attempts.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
+**Procesar el pago.** `POST /payments/{attemptId}/process` con el resultado simulado que se quiere para la demo:
+
+```json
+{ "outcome": "accredited" }
+```
+
+`outcome` acepta `accredited` o `rejected` (sin distinguir mayúsculas). El cuerpo no lleva importe: si trae otros campos, como `amount`, se ignoran. El servicio:
+
+1. Guarda el `outcome` elegido en el intento. Si ya había uno guardado, usa ese y descarta el nuevo.
+2. Pide la autorización al principal con el `attemptId` persistido y el usuario del token. El principal responde con el importe reservado de la reserva.
+3. Guarda el resultado definitivo y, en la misma transacción, la acción pendiente que le corresponde.
+
+| Estado final | Cuándo | `authorizedAmount` | Acción pendiente |
+|---|---|---|---|
+| `Accredited` | El principal autorizó y se eligió `accredited` | Importe reservado | Webhook de acreditación |
+| `Rejected` | El principal autorizó y se eligió `rejected` | Importe reservado | Liberación del intento |
+| `AuthorizationDenied` | El principal no autorizó | `null` | Ninguna |
+
+Un intento denegado no se simula como pago: no queda acreditado ni rechazado. El motivo que dio el principal queda guardado y se devuelve en `denialCode` (en los demás estados es `null`):
+
+| `denialCode` | Motivo |
+|---|---|
+| `ReservationNotFound` | La reserva no existe o es de otro usuario |
+| `InvalidState` | La reserva todavía no está confirmada |
+| `AlreadySold` | La reserva ya se vendió |
+| `AmountNotAvailable` | La reserva no tiene importe reservado |
+| `ConflictingAttempt` | Ya hay otro intento activo sobre la reserva |
+
+Para volver a intentarlo hay que crear un intento nuevo, con otra `requestKey`.
+
+El resultado se guarda una sola vez. Procesar de nuevo un intento que ya tiene estado final devuelve ese mismo estado, aunque se envíe otro `outcome`.
+
+| Respuesta | Cuándo |
+|---|---|
+| `200 OK` | Devuelve el intento con su estado final |
+| `503 temporary_failure` | El principal no responde (gRPC `Unavailable` o `DeadlineExceeded`). El intento sigue `Pending` con el `outcome` guardado; se puede reintentar |
+| `500 internal_error` | El principal rechazó la llamada por otro motivo, por ejemplo `Unauthenticated` si `EDISON_CLAVE_INTERNA` no coincide. Reintentar no sirve: hay que revisar la configuración. El intento sigue `Pending` |
+| `404 not_found` | El intento no existe o es de otro usuario |
+| `422 invalid_data` | `outcome` ausente o distinto de `accredited` / `rejected` |
+| `401 unauthorized` | Token ausente, inválido o vencido |
+
+Ejemplo, para una reserva con importe reservado de `28000`:
+
+```json
+{ "attemptId": "e8cdc302-eb43-4cd5-8b08-f3558b707d32", "reservationId": "93c2f40e-174a-474e-92a5-8222c80e9229", "requestKey": "k-byd", "state": "Accredited", "authorizedAmount": 28000, "denialCode": null }
+```
+
+En los dos casos de error del principal, el servicio escribe en la consola el código gRPC y el detalle, por ejemplo `Error al llamar al principal por gRPC: Unauthenticated - Clave interna inválida.`
+
+**Consultar un intento.** `GET /payments/{attemptId}` devuelve el intento con el mismo formato: `Pending` mientras no tenga resultado, o su estado final. Responde `404` si el intento no existe o es de otro usuario.
+
+**Acciones pendientes.** `PendingPaymentActions` guarda una fila por intento con la acción que falta hacer: `0` (webhook de acreditación al principal) o `1` (liberación del intento en el principal). Se escribe en la misma transacción que el estado final, así que no puede quedar un resultado sin su acción. El envío del webhook, la liberación y la recuperación al arrancar no forman parte de este servicio todavía.
+
+Para una base existente, aplicar `migrations/009-payment-attempts.sql`, `migrations/011-pending-payment-actions.sql`, `migrations/012-payment-chosen-outcome.sql` y `migrations/013-payment-denial-code.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
 #### Servidor principal: catálogo en tiempo real por WebSocket
 
@@ -920,7 +975,7 @@ Todas las imágenes se compilan desde el código fuente con la raíz de la soluc
 | Principal | `Edison.Server/Dockerfile` | `aspnet:8.0` (multi-stage) | `server.env.variables` | MySQL, `./Imagenes`, `./Comprobantes` |
 | Cliente | `Edison.Client/Dockerfile` | `sdk:8.0` | `client.env.variables` | `./imgs`, `./Descargas` |
 | Estadísticas | `Edison.Statistics/Dockerfile` | `aspnet:8.0` (multi-stage) | `statistics.env.variables` | Volumen `statistics-data` (`/app/datos/estadisticas.json`) |
-| Pagos | `Edison.Payments/Dockerfile` | `aspnet:8.0` (multi-stage) | `payments.env.variables` | MySQL, tabla `PaymentAttempts` |
+| Pagos | `Edison.Payments/Dockerfile` | `aspnet:8.0` (multi-stage) | `payments.env.variables` | MySQL, tablas `PaymentAttempts` y `PendingPaymentActions` |
 | Administrativo | `Edison.AdminClient/Dockerfile` | `runtime:8.0` (multi-stage) | `admin.env.variables` | — |
 | Comprobantes de venta | `Edison.Receipts/Dockerfile` | `runtime:8.0` (multi-stage) | `receipts.env.variables` | `./Comprobantes/Ventas` |
 

@@ -3,8 +3,20 @@ namespace Edison.Payments.Persistence.Interfaces;
 public interface IPaymentRepository
 {
     Task<PaymentAttemptDto?> GetByRequestKeyAsync(string username, string requestKey);
+    Task<PaymentAttemptDto?> GetByAttemptIdAsync(Guid attemptId);
     Task<CreateAttemptResult> CreateAsync(Guid attemptId, string requestKey, Guid reservationId, string username);
+    Task<ProcessAttemptResult> ProcessAsync(Guid attemptId, PaymentState finalState, int? authorizedAmount, string? denialCode, PendingActionType? pendingAction);
+    Task<ChosenOutcome?> CommitChosenOutcomeAsync(Guid attemptId, ChosenOutcome outcome);
 }
+
+public enum ProcessAttemptResultCode
+{
+    Processed,
+    AlreadyProcessed,
+    AttemptNotFound
+}
+
+public record ProcessAttemptResult(ProcessAttemptResultCode Code, PaymentAttemptDto? Attempt);
 
 public record PaymentAttemptDto(
     Guid AttemptId,
@@ -13,14 +25,29 @@ public record PaymentAttemptDto(
     string RequestingUsername,
     PaymentState State,
     DateTime CreatedAt,
-    int? AuthorizedAmount);
+    int? AuthorizedAmount,
+    ChosenOutcome? ChosenOutcome,
+    string? DenialCode);
 
 public enum PaymentState
 {
     Pending = 0,
-    Authorized = 1,
+    Accredited = 1,
     Rejected = 2,
-    Sold = 3
+    Sold = 3,
+    AuthorizationDenied = 4
+}
+
+public enum PendingActionType
+{
+    Webhook = 0,
+    Release = 1
+}
+
+public enum ChosenOutcome
+{
+    Accredited = 0,
+    Rejected = 1
 }
 
 public enum CreateAttemptResultCode
