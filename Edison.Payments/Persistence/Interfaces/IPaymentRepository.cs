@@ -7,6 +7,9 @@ public interface IPaymentRepository
     Task<CreateAttemptResult> CreateAsync(Guid attemptId, string requestKey, Guid reservationId, string username);
     Task<ProcessAttemptResult> ProcessAsync(Guid attemptId, PaymentState finalState, int? authorizedAmount, string? denialCode, PendingActionType? pendingAction);
     Task<ChosenOutcome?> CommitChosenOutcomeAsync(Guid attemptId, ChosenOutcome outcome);
+    Task<IEnumerable<PaymentAttemptDto>> GetPendingWithChosenOutcomeAsync();
+    Task<IEnumerable<PendingReleaseDto>> GetPendingReleasesAsync();
+    Task DeletePendingActionAsync(Guid actionId);
 }
 
 public enum ProcessAttemptResultCode
@@ -58,3 +61,5 @@ public enum CreateAttemptResultCode
 }
 
 public record CreateAttemptResult(CreateAttemptResultCode Code, PaymentAttemptDto? Attempt);
+
+public record PendingReleaseDto(Guid ActionId, Guid AttemptId, Guid ReservationId);
