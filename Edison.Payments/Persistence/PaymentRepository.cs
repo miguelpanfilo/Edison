@@ -122,6 +122,45 @@ public class PaymentRepository : IPaymentRepository
         return new ProcessAttemptResult(ProcessAttemptResultCode.Processed, updated);
     }
 
+    public async Task<IEnumerable<PaymentAttemptDto>> GetPendingWithChosenOutcomeAsync()
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome " +
+            "FROM PaymentAttempts WHERE State = 0 AND ChosenOutcome IS NOT NULL";
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        List<PaymentAttemptDto> results = new List<PaymentAttemptDto>();
+        while (await reader.ReadAsync())
+            results.Add(ReadAttempt(reader));
+        return results;
+    }
+
+    public async Task<IEnumerable<PendingReleaseDto>> GetPendingReleasesAsync()
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT ppa.Id, ppa.AttemptId, pa.ReservationId " +
+            "FROM PendingPaymentActions ppa " +
+            "JOIN PaymentAttempts pa ON pa.AttemptId = ppa.AttemptId " +
+            "WHERE ppa.ActionType = 1";
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        List<PendingReleaseDto> results = new List<PendingReleaseDto>();
+        while (await reader.ReadAsync())
+            results.Add(new PendingReleaseDto(reader.GetGuid("Id"), reader.GetGuid("AttemptId"), reader.GetGuid("ReservationId")));
+        return results;
+    }
+
+    public async Task DeletePendingActionAsync(Guid actionId)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM PendingPaymentActions WHERE Id = @id";
+        cmd.Parameters.AddWithValue("@id", actionId.ToString());
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     private static async Task<PaymentAttemptDto?> ReadByRequestKeyAsync(MySqlConnection conn, string username, string requestKey)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
