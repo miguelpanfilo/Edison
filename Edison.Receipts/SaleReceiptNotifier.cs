@@ -17,11 +17,9 @@ public class SaleReceiptNotifier
 
     public string Host => _url.Host;
 
-    // Un solo intento: un fallo se registra y no se reintenta, para no demorar ni reencolar la venta.
     public async Task NotifyAsync(SaleEventPayload sale, Guid eventId, string fileName, bool repeated,
         string instance, CancellationToken cancellationToken)
     {
-        // "content" es el campo que muestra Discord; otros destinos, como webhook.site, reciben el JSON completo.
         var payload = new
         {
             content = $"Comprobante de la venta {sale.SaleId} generado: {fileName}",

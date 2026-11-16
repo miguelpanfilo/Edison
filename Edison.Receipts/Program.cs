@@ -39,8 +39,6 @@ async Task HandleSaleAsync(EventMessage<SaleEventPayload> message, CancellationT
         ? $"[{instance}] Comprobante '{path}' generado (evento {message.EventId})."
         : $"[{instance}] El comprobante '{path}' ya existía con el mismo contenido: el evento {message.EventId} se confirma como repetido.");
 
-    // También se notifica un evento repetido: si el worker se cayó entre guardar el TXT y notificar, la reentrega
-    // completa el aviso. El destino puede recibir más de una notificación de la misma venta.
     if (notifier is not null)
         await notifier.NotifyAsync(message.Payload, message.EventId, Path.GetFileName(path), !created, instance, cancellationToken);
 }
