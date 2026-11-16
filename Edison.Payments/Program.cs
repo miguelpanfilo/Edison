@@ -5,6 +5,7 @@ using Edison.Payments.Configuration;
 using Edison.Payments.Grpc;
 using Edison.Payments.Persistence;
 using Edison.Payments.Persistence.Interfaces;
+using Edison.Payments.Recovery;
 using Grpc.Core;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -42,13 +43,18 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+builder.Services.AddSingleton(new DatabaseConnection(PaymentsConfig.DbConnectionString));
+builder.Services.AddSingleton<IPaymentRepository, PaymentRepository>();
+builder.Services.AddSingleton(new PaymentsGrpcClient(PaymentsConfig.PrincipalGrpcUrl, PaymentsConfig.InternalApiKey));
+builder.Services.AddHostedService<PendingAttemptsRecoveryService>();
+builder.Services.AddHostedService<PendingReleasesService>();
+
 WebApplication app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
 
-DatabaseConnection db = new DatabaseConnection(PaymentsConfig.DbConnectionString);
-IPaymentRepository paymentRepo = new PaymentRepository(db);
-PaymentsGrpcClient grpcClient = new PaymentsGrpcClient(PaymentsConfig.PrincipalGrpcUrl, PaymentsConfig.InternalApiKey);
+IPaymentRepository paymentRepo = app.Services.GetRequiredService<IPaymentRepository>();
+PaymentsGrpcClient grpcClient = app.Services.GetRequiredService<PaymentsGrpcClient>();
 
 app.MapPost("/payments", async (PaymentRequest req, HttpContext ctx) =>
 {
