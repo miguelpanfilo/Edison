@@ -66,7 +66,7 @@ public class PaymentRepository : IPaymentRepository
     }
 
     public async Task<ProcessAttemptResult> ProcessAsync(
-        Guid attemptId, PaymentState finalState, int authorizedAmount, PendingActionType pendingAction)
+        Guid attemptId, PaymentState finalState, int authorizedAmount, PendingActionType? pendingAction)
     {
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlTransaction tx = await conn.BeginTransactionAsync();
@@ -101,16 +101,19 @@ public class PaymentRepository : IPaymentRepository
         updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
         await updateCmd.ExecuteNonQueryAsync();
 
-        await using MySqlCommand actionCmd = conn.CreateCommand();
-        actionCmd.Transaction = tx;
-        actionCmd.CommandText =
-            "INSERT INTO PendingPaymentActions (Id, AttemptId, ActionType, CreatedAt) " +
-            "VALUES (@id, @attemptId, @actionType, @createdAt)";
-        actionCmd.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
-        actionCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
-        actionCmd.Parameters.AddWithValue("@actionType", (int)pendingAction);
-        actionCmd.Parameters.AddWithValue("@createdAt", DateTime.Now);
-        await actionCmd.ExecuteNonQueryAsync();
+        if (pendingAction is not null)
+        {
+            await using MySqlCommand actionCmd = conn.CreateCommand();
+            actionCmd.Transaction = tx;
+            actionCmd.CommandText =
+                "INSERT INTO PendingPaymentActions (Id, AttemptId, ActionType, CreatedAt) " +
+                "VALUES (@id, @attemptId, @actionType, @createdAt)";
+            actionCmd.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
+            actionCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+            actionCmd.Parameters.AddWithValue("@actionType", (int)pendingAction.Value);
+            actionCmd.Parameters.AddWithValue("@createdAt", DateTime.Now);
+            await actionCmd.ExecuteNonQueryAsync();
+        }
 
         await tx.CommitAsync();
         PaymentAttemptDto updated = current with { State = finalState, AuthorizedAmount = authorizedAmount };

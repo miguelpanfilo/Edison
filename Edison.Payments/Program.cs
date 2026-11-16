@@ -127,13 +127,13 @@ app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, Process
     }
 
     PaymentState finalState;
-    PendingActionType pendingAction;
+    PendingActionType? pendingAction;
     int authorizedAmount;
 
     if (!grpcResult.Authorized)
     {
         finalState = PaymentState.AuthorizationDenied;
-        pendingAction = PendingActionType.Release;
+        pendingAction = null;
         authorizedAmount = 0;
     }
     else if (committed == ChosenOutcome.Rejected)
