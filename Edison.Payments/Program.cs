@@ -5,6 +5,7 @@ using Edison.Payments.Configuration;
 using Edison.Payments.Grpc;
 using Edison.Payments.Persistence;
 using Edison.Payments.Persistence.Interfaces;
+using Edison.Payments.Processing;
 using Edison.Payments.Recovery;
 using Grpc.Core;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -46,6 +47,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton(new DatabaseConnection(PaymentsConfig.DbConnectionString));
 builder.Services.AddSingleton<IPaymentRepository, PaymentRepository>();
 builder.Services.AddSingleton(new PaymentsGrpcClient(PaymentsConfig.PrincipalGrpcUrl, PaymentsConfig.InternalApiKey));
+builder.Services.AddSingleton<PaymentProcessor>();
 builder.Services.AddHostedService<PendingAttemptsRecoveryService>();
 builder.Services.AddHostedService<PendingReleasesService>();
 
@@ -54,7 +56,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 IPaymentRepository paymentRepo = app.Services.GetRequiredService<IPaymentRepository>();
-PaymentsGrpcClient grpcClient = app.Services.GetRequiredService<PaymentsGrpcClient>();
+PaymentProcessor paymentProcessor = app.Services.GetRequiredService<PaymentProcessor>();
 
 app.MapPost("/payments", async (PaymentRequest req, HttpContext ctx) =>
 {
@@ -122,10 +124,10 @@ app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, Process
             : Results.Ok(ToResponse(current));
     }
 
-    InitiatePaymentResult grpcResult;
+    ProcessAttemptResult result;
     try
     {
-        grpcResult = await grpcClient.InitiatePaymentAsync(attemptId, attempt.ReservationId, username);
+        result = await paymentProcessor.AuthorizeAndProcessAsync(attempt, committed.Value);
     }
     catch (RpcException ex)
     {
@@ -135,32 +137,6 @@ app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, Process
             : Results.Json(new ErrorResponse("internal_error", "No se pudo procesar el pago por un error interno."), statusCode: 500);
     }
 
-    PaymentState finalState;
-    PendingActionType? pendingAction;
-    int? authorizedAmount;
-    string? denialCode = null;
-
-    if (!grpcResult.Authorized)
-    {
-        finalState = PaymentState.AuthorizationDenied;
-        pendingAction = null;
-        authorizedAmount = null;
-        denialCode = grpcResult.Code;
-    }
-    else if (committed == ChosenOutcome.Rejected)
-    {
-        finalState = PaymentState.Rejected;
-        pendingAction = PendingActionType.Release;
-        authorizedAmount = grpcResult.Amount;
-    }
-    else
-    {
-        finalState = PaymentState.Accredited;
-        pendingAction = PendingActionType.Webhook;
-        authorizedAmount = grpcResult.Amount;
-    }
-
-    ProcessAttemptResult result = await paymentRepo.ProcessAsync(attemptId, finalState, authorizedAmount, denialCode, pendingAction);
     return result.Code == ProcessAttemptResultCode.AttemptNotFound
         ? Results.Json(new ErrorResponse("not_found", "Intento no encontrado."), statusCode: 404)
         : Results.Ok(ToResponse(result.Attempt!));
