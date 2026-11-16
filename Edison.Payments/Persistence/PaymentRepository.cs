@@ -127,7 +127,7 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome " +
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
             "FROM PaymentAttempts WHERE State = 0 AND ChosenOutcome IS NOT NULL";
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         List<PaymentAttemptDto> results = new List<PaymentAttemptDto>();

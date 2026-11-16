@@ -1,5 +1,6 @@
 using Edison.Payments.Grpc;
 using Edison.Payments.Persistence.Interfaces;
+using Grpc.Core;
 
 namespace Edison.Payments.Recovery;
 
@@ -57,9 +58,26 @@ public class PendingReleasesService : BackgroundService
                     release.AttemptId, release.ReservationId, cancellationToken);
 
                 if (result.Released)
+                {
                     await _repository.DeletePendingActionAsync(release.ActionId);
+                    _logger.LogInformation("Intento {AttemptId} liberado en el principal.", release.AttemptId);
+                }
+                else
+                {
+                    _logger.LogWarning("El principal no liberó el intento {AttemptId}: {Code} - {Message} La liberación sigue pendiente.",
+                        release.AttemptId, result.Code, result.Message);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (RpcException ex)
+            {
+                _logger.LogWarning("No se pudo liberar el intento {AttemptId}: {StatusCode} - {Detail} Se reintenta en el próximo ciclo.",
+                    release.AttemptId, ex.StatusCode, ex.Status.Detail);
+            }
+            catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al procesar liberación para intento {AttemptId}. Se reintenta en el próximo ciclo.", release.AttemptId);
             }
