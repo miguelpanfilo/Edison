@@ -9,6 +9,8 @@ public static class PaymentsConfig
     public static readonly string JwtSigningKey;
     public static readonly string JwtIssuer;
     public static readonly string JwtAudience;
+    public static readonly string PrincipalGrpcUrl;
+    public static readonly string InternalApiKey;
 
     static PaymentsConfig()
     {
@@ -17,6 +19,8 @@ public static class PaymentsConfig
         JwtSigningKey = ReadRequired("EDISON_JWT_CLAVE");
         JwtIssuer = ReadString("EDISON_JWT_EMISOR", "edison");
         JwtAudience = ReadString("EDISON_JWT_DESTINATARIO", "edison");
+        PrincipalGrpcUrl = ReadRequired("EDISON_PRINCIPAL_GRPC");
+        InternalApiKey = ReadRequired("EDISON_CLAVE_INTERNA");
         if (JwtSigningKey.Length < 32)
         {
             Console.Error.WriteLine("Error: EDISON_JWT_CLAVE debe tener al menos 32 caracteres.");
