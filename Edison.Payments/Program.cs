@@ -94,6 +94,16 @@ app.MapGet("/payments/{attemptId:guid}", async (Guid attemptId, HttpContext ctx)
     return Results.Ok(ToResponse(attempt));
 }).RequireAuthorization();
 
+app.MapGet("/reservations/{reservationId:guid}/payments", async (Guid reservationId, HttpContext ctx) =>
+{
+    string? username = ctx.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    if (username is null)
+        return Results.Json(new ErrorResponse("unauthorized", "Token ausente, inválido o vencido."), statusCode: 401);
+
+    IReadOnlyList<PaymentAttemptDto> attempts = await paymentRepo.GetByReservationAsync(reservationId, username);
+    return Results.Ok(attempts.Select(ToResponse));
+}).RequireAuthorization();
+
 app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, ProcessRequest req, HttpContext ctx) =>
 {
     string? username = ctx.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
@@ -152,8 +162,19 @@ static object ToResponse(PaymentAttemptDto attempt) => new
     reservationId = attempt.ReservationId,
     requestKey = attempt.RequestKey,
     state = attempt.State.ToString(),
+    processing = attempt.State != PaymentState.Pending ? "Completed"
+        : attempt.ChosenOutcome is null ? "NotRequested"
+        : "InProgress",
     authorizedAmount = attempt.AuthorizedAmount,
-    denialCode = attempt.DenialCode
+    denialCode = attempt.DenialCode,
+    notification = attempt.State is PaymentState.Accredited or PaymentState.Sold
+        ? (attempt.PendingAction == PendingActionType.Webhook ? "Pending" : "Delivered")
+        : null,
+    release = attempt.State == PaymentState.Rejected
+        ? (attempt.PendingAction == PendingActionType.Release ? "Pending" : "Completed")
+        : null,
+    createdAt = attempt.CreatedAt.ToString("s"),
+    processedAt = attempt.ProcessedAt?.ToString("s")
 };
 
 record PaymentRequest(Guid ReservationId, string RequestKey);

@@ -750,10 +750,10 @@ Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos v
 { "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31" }
 ```
 
-El intento se guarda en estado `Pending` antes de cualquier autorización remota. La respuesta:
+El intento se guarda en estado `Pending` antes de cualquier autorización remota. La respuesta tiene el formato descripto en [Consultar pagos](#consultar-pagos):
 
 ```json
-{ "attemptId": "46e4b216-ccc7-4ffa-8d2e-51a17fc609db", "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31", "state": "Pending", "authorizedAmount": null, "denialCode": null }
+{ "attemptId": "46e4b216-ccc7-4ffa-8d2e-51a17fc609db", "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31", "state": "Pending", "processing": "NotRequested", "authorizedAmount": null, "denialCode": null, "notification": null, "release": null, "createdAt": "2026-11-16T19:46:10", "processedAt": null }
 ```
 
 | Respuesta | Cuándo |
@@ -818,16 +818,39 @@ El resultado se guarda una sola vez. Procesar de nuevo un intento que ya tiene e
 Ejemplo, para una reserva con importe reservado de `28000`:
 
 ```json
-{ "attemptId": "e8cdc302-eb43-4cd5-8b08-f3558b707d32", "reservationId": "93c2f40e-174a-474e-92a5-8222c80e9229", "requestKey": "k-byd", "state": "Accredited", "authorizedAmount": 28000, "denialCode": null }
+{ "attemptId": "e8cdc302-eb43-4cd5-8b08-f3558b707d32", "reservationId": "93c2f40e-174a-474e-92a5-8222c80e9229", "requestKey": "k-byd", "state": "Accredited", "processing": "Completed", "authorizedAmount": 28000, "denialCode": null, "notification": "Pending", "release": null, "createdAt": "2026-11-16T19:46:10", "processedAt": "2026-11-16T19:46:11" }
 ```
 
 En los dos casos de error del principal, el servicio escribe en la consola el código gRPC y el detalle, por ejemplo `Error al llamar al principal por gRPC: Unauthenticated - Clave interna inválida.`
 
-**Consultar un intento.** `GET /payments/{attemptId}` devuelve el intento con el mismo formato: `Pending` mientras no tenga resultado, o su estado final. Responde `404` si el intento no existe o es de otro usuario.
+##### Consultar pagos
+
+| Endpoint | Devuelve |
+|---|---|
+| `GET /payments/{attemptId}` | Un intento. `404 not_found` si no existe o es de otro usuario: no se distingue un caso del otro |
+| `GET /reservations/{reservationId}/payments` | Los intentos del usuario del token sobre esa reserva, del más nuevo al más viejo. Si no tiene ninguno responde `200` con `[]`, también si la reserva no existe o es de otro usuario |
+
+Los dos piden el token (`401` sin él) y leen solo las tablas de pagos: no consultan reservas ni usuarios del principal. Todas las respuestas de pagos, incluidas las de `POST /payments` y `POST …/process`, usan este formato:
+
+| Campo | Contenido |
+|---|---|
+| `attemptId`, `reservationId`, `requestKey` | Identificadores del intento |
+| `state` | Resultado del pago: `Pending`, `Accredited`, `Rejected` o `AuthorizationDenied` |
+| `processing` | `NotRequested` (nunca se pidió procesarlo), `InProgress` (se eligió el `outcome` pero falta el resultado; la recuperación lo termina) o `Completed` |
+| `authorizedAmount` | Importe autorizado por el principal, o `null` si no hubo autorización |
+| `denialCode` | Motivo de `AuthorizationDenied`, o `null` |
+| `notification` | Solo para un pago acreditado: `Pending` (falta avisarle al principal) o `Delivered`. `null` en los demás estados |
+| `release` | Solo para un pago rechazado: `Pending` (falta liberar el intento en el principal) o `Completed`. `null` en los demás estados |
+| `createdAt` | Fecha en que se creó el intento |
+| `processedAt` | Fecha del resultado final, o `null` mientras no lo tenga |
+
+Así, un pago acreditado cuyo aviso al principal todavía no salió se ve como `"state": "Accredited", "notification": "Pending"`: está acreditado, pero la venta todavía no está confirmada.
+
+`notification` y `release` se calculan con `PendingPaymentActions`: mientras la fila existe, la acción está `Pending`; cuando el principal la confirma, la fila se borra y pasa a `Delivered` o `Completed`. Por eso no se guarda la fecha de la entrega ni de la liberación, solo la del resultado.
 
 **Acciones pendientes.** `PendingPaymentActions` guarda una fila por intento con la acción que falta hacer: `0` (webhook de acreditación al principal) o `1` (liberación del intento en el principal). Se escribe en la misma transacción que el estado final, así que no puede quedar un resultado sin su acción. Las liberaciones las envía la [recuperación de pendientes](#servidor-de-pagos-recuperación-de-pendientes); el envío del webhook todavía no está implementado.
 
-Para una base existente, aplicar `migrations/009-payment-attempts.sql`, `migrations/011-pending-payment-actions.sql`, `migrations/012-payment-chosen-outcome.sql` y `migrations/013-payment-denial-code.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
+Para una base existente, aplicar `migrations/009-payment-attempts.sql`, `migrations/011-pending-payment-actions.sql`, `migrations/012-payment-chosen-outcome.sql`, `migrations/013-payment-denial-code.sql` y `migrations/014-payment-processed-at.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
 #### Servidor de pagos: recuperación de pendientes
 
