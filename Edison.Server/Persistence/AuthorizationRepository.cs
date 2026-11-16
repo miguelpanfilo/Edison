@@ -85,6 +85,27 @@ public class AuthorizationRepository : IAuthorizationRepository
         return await ReadByAttemptIdAsync(conn, attemptId);
     }
 
+    public async Task<AuthorizedAttemptDto?> GetActiveAttemptByIdAsync(Guid attemptId)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT aa.AttemptId, aa.ReservationId, aa.RequestingUsername, aa.AuthorizedAmount, aa.AuthorizedAt " +
+            "FROM AuthorizedAttempts aa " +
+            "INNER JOIN ActiveAttempts act ON act.AttemptId = aa.AttemptId AND act.ReservationId = aa.ReservationId " +
+            "WHERE aa.AttemptId = @id";
+        cmd.Parameters.AddWithValue("@id", attemptId.ToString());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+        return new AuthorizedAttemptDto(
+            reader.GetGuid("AttemptId"),
+            reader.GetGuid("ReservationId"),
+            reader.GetString("RequestingUsername"),
+            reader.GetInt32("AuthorizedAmount"),
+            reader.GetDateTime("AuthorizedAt"));
+    }
+
     public async Task<ReleaseResult> ReleaseAttemptAsync(Guid attemptId, Guid reservationId)
     {
         await using MySqlConnection conn = await _db.OpenAsync();

@@ -135,14 +135,29 @@ app.MapPost("/webhook/acreditacion", async (AccreditationRequest req, HttpContex
     if (req.PaymentId == Guid.Empty || req.ReservationId == Guid.Empty || req.Amount <= 0)
         return Results.Json(new ErrorResponse("invalid_data", "Datos de entrada inválidos."), statusCode: 422);
 
-    AuthorizedAttemptDto? attempt = await authorizationRepo.GetByAttemptIdAsync(req.PaymentId);
-    if (attempt is null || attempt.ReservationId != req.ReservationId)
-        return Results.Json(new ErrorResponse("attempt_not_found", "Intento autorizado no encontrado para esta reserva."), statusCode: 422);
-    if (attempt.AuthorizedAmount != req.Amount)
-        return Results.Json(new ErrorResponse("amount_mismatch", "El importe no coincide con el intento autorizado."), statusCode: 422);
+    AuthorizedAttemptDto? attempt;
+    Edison.Common.Protocol.StatusCode status;
+    SaleDto? sale;
+    try
+    {
+        attempt = await authorizationRepo.GetActiveAttemptByIdAsync(req.PaymentId);
+        if (attempt is null || attempt.ReservationId != req.ReservationId)
+            return Results.Json(new ErrorResponse("attempt_not_found", "Intento autorizado no encontrado para esta reserva."), statusCode: 422);
+        if (attempt.AuthorizedAmount != req.Amount)
+            return Results.Json(new ErrorResponse("amount_mismatch", "El importe no coincide con el intento autorizado."), statusCode: 422);
+        if (req.SoldAt == default || req.SoldAt > DateTime.Now || req.SoldAt < attempt.AuthorizedAt)
+            return Results.Json(new ErrorResponse("invalid_data", "Fecha de venta inválida."), statusCode: 422);
 
-    (Edison.Common.Protocol.StatusCode status, SaleDto? sale) = await saleService.RegisterAsync(
-        req.PaymentId, req.ReservationId, req.Amount, req.SoldAt);
+        (status, sale) = await saleService.RegisterAsync(req.PaymentId, req.ReservationId, req.Amount, req.SoldAt);
+    }
+    catch (MySqlException)
+    {
+        return Results.Json(new ErrorResponse("temporary_failure", "Error temporal, reintente más tarde."), statusCode: 503);
+    }
+    catch (TimeoutException)
+    {
+        return Results.Json(new ErrorResponse("temporary_failure", "Error temporal, reintente más tarde."), statusCode: 503);
+    }
     return status switch
     {
         Edison.Common.Protocol.StatusCode.Ok => Results.Ok(new { saleId = sale!.Id }),
