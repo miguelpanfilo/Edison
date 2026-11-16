@@ -952,6 +952,7 @@ El servidor de comprobantes (`Edison.Receipts`) es un worker de consola sin men�
 |---|---|---|
 | `EDISON_CARPETA_COMPROBANTES_VENTAS` | Carpeta donde se escriben los comprobantes | `Comprobantes/Ventas` (relativa a la carpeta desde la que se ejecuta) |
 | `EDISON_DEMORA_COMPROBANTE_SEGUNDOS` | Espera antes de generar cada comprobante, para observar el reparto entre instancias | `0` |
+| `EDISON_COMPROBANTE_WEBHOOK_URL` | URL http o https a la que se avisa cada comprobante generado (ver [Notificación externa](#notificación-externa-de-comprobantes)). Vacía: no se avisa | vacía |
 | `RABBITMQ_HOST`, `RABBITMQ_PORT` | Broker | `localhost`, `5672` |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Credenciales del broker | **requeridas** |
 
@@ -1017,6 +1018,30 @@ Si el proceso muere durante la escritura, el definitivo no existe todavía (solo
 **Fallas de disco y DLQ.** El `nack` reencola el mensaje de inmediato, así que con el disco inaccesible las 6 entregas se agotan enseguida y el mensaje pasa a la DLQ. A diferencia de estadísticas, el servicio no se detiene: no guarda estado en memoria que pueda quedar desincronizado, y cada venta se escribe por separado. Una vez corregida la carpeta, el mensaje se reprocesa como indica [Consumo de eventos](#consumo-de-eventos).
 
 **Requisito de la carpeta.** En Linux y macOS, el filesystem tiene que soportar hard links. APFS y los bind mounts de Docker Desktop los soportan. Si no los soportara, la publicación falla y el mensaje va a la DLQ: nunca se sobrescribe un comprobante en silencio.
+
+##### Notificación externa de comprobantes
+
+Es opcional y no forma parte del webhook de acreditación de pagos. Si `EDISON_COMPROBANTE_WEBHOOK_URL` tiene una URL, el worker hace un `POST` con JSON a esa dirección por cada comprobante, **después** de que el TXT definitivo quedó guardado. Si la variable está vacía, el worker funciona igual que sin esta opción. Al arrancar, el log indica si está activada y a qué host avisa; la URL completa no se muestra, porque en Discord incluye el token del webhook.
+
+```json
+{ "content": "Comprobante de la venta 9a3fded1-b82a-40e9-af74-f2f79d1fb50a generado: venta-9a3fded1-b82a-40e9-af74-f2f79d1fb50a.txt", "saleId": "9a3fded1-b82a-40e9-af74-f2f79d1fb50a", "eventId": "5d0c…", "fileName": "venta-9a3fded1-b82a-40e9-af74-f2f79d1fb50a.txt", "repeated": false }
+```
+
+`content` es el texto que muestra Discord. Los demás campos los ignora Discord, pero llegan completos a otros destinos como webhook.site. `repeated` es `true` cuando el TXT ya existía, es decir, cuando la venta llegó más de una vez.
+
+Para probarlo, crear `receipts.env` con la URL y recrear el servicio:
+
+```
+EDISON_COMPROBANTE_WEBHOOK_URL=https://webhook.site/<id>
+```
+
+```bash
+docker compose up -d --force-recreate receipts
+```
+
+**Si el destino falla.** Se hace un solo intento, con 10 segundos de espera como máximo. Si el destino no responde, no se puede conectar o devuelve un código de error, el fallo queda en el log (`No se pudo notificar…` o `… rechazó la notificación…`) y la venta se confirma igual (`ack`). El TXT se conserva, no se vuelve a generar y la notificación no se reintenta. Que el destino esté caído nunca frena ni manda a la DLQ la generación de comprobantes.
+
+**Notificaciones repetidas.** También se avisa cuando la venta llega repetida y el TXT ya existía. Así, si el worker se cae entre guardar el archivo y avisar, la reentrega completa el aviso. A cambio, el destino puede recibir más de un aviso de la misma venta: se reconocen por el `saleId` y por `repeated: true`. La notificación no es exactamente una vez.
 
 ### Imágenes por componente
 
