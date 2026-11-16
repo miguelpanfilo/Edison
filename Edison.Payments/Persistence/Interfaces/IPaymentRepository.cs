@@ -5,7 +5,7 @@ public interface IPaymentRepository
     Task<PaymentAttemptDto?> GetByRequestKeyAsync(string username, string requestKey);
     Task<PaymentAttemptDto?> GetByAttemptIdAsync(Guid attemptId);
     Task<CreateAttemptResult> CreateAsync(Guid attemptId, string requestKey, Guid reservationId, string username);
-    Task<ProcessAttemptResult> ProcessAsync(Guid attemptId, PaymentState finalState, int authorizedAmount, PendingActionType? pendingAction);
+    Task<ProcessAttemptResult> ProcessAsync(Guid attemptId, PaymentState finalState, int? authorizedAmount, string? denialCode, PendingActionType? pendingAction);
     Task<ChosenOutcome?> CommitChosenOutcomeAsync(Guid attemptId, ChosenOutcome outcome);
 }
 
@@ -26,7 +26,8 @@ public record PaymentAttemptDto(
     PaymentState State,
     DateTime CreatedAt,
     int? AuthorizedAmount,
-    ChosenOutcome? ChosenOutcome);
+    ChosenOutcome? ChosenOutcome,
+    string? DenialCode);
 
 public enum PaymentState
 {

@@ -37,7 +37,7 @@ public class PaymentRepository : IPaymentRepository
 
             return new CreateAttemptResult(
                 CreateAttemptResultCode.Created,
-                new PaymentAttemptDto(attemptId, requestKey, reservationId, username, PaymentState.Pending, DateTime.Now, null, null));
+                new PaymentAttemptDto(attemptId, requestKey, reservationId, username, PaymentState.Pending, DateTime.Now, null, null, null));
         }
         catch (MySqlException ex) when (ex.Number == 1062)
         {
@@ -56,7 +56,7 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome " +
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
             "FROM PaymentAttempts WHERE AttemptId = @attemptId";
         cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
@@ -66,7 +66,7 @@ public class PaymentRepository : IPaymentRepository
     }
 
     public async Task<ProcessAttemptResult> ProcessAsync(
-        Guid attemptId, PaymentState finalState, int authorizedAmount, PendingActionType? pendingAction)
+        Guid attemptId, PaymentState finalState, int? authorizedAmount, string? denialCode, PendingActionType? pendingAction)
     {
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlTransaction tx = await conn.BeginTransactionAsync();
@@ -74,7 +74,7 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlCommand lockCmd = conn.CreateCommand();
         lockCmd.Transaction = tx;
         lockCmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome " +
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
             "FROM PaymentAttempts WHERE AttemptId = @attemptId FOR UPDATE";
         lockCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
         await using MySqlDataReader lockReader = await lockCmd.ExecuteReaderAsync();
@@ -95,9 +95,11 @@ public class PaymentRepository : IPaymentRepository
         await using MySqlCommand updateCmd = conn.CreateCommand();
         updateCmd.Transaction = tx;
         updateCmd.CommandText =
-            "UPDATE PaymentAttempts SET State = @state, AuthorizedAmount = @amount WHERE AttemptId = @attemptId";
+            "UPDATE PaymentAttempts SET State = @state, AuthorizedAmount = @amount, DenialCode = @denialCode " +
+            "WHERE AttemptId = @attemptId";
         updateCmd.Parameters.AddWithValue("@state", (int)finalState);
-        updateCmd.Parameters.AddWithValue("@amount", authorizedAmount);
+        updateCmd.Parameters.AddWithValue("@amount", (object?)authorizedAmount ?? DBNull.Value);
+        updateCmd.Parameters.AddWithValue("@denialCode", (object?)denialCode ?? DBNull.Value);
         updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
         await updateCmd.ExecuteNonQueryAsync();
 
@@ -116,7 +118,7 @@ public class PaymentRepository : IPaymentRepository
         }
 
         await tx.CommitAsync();
-        PaymentAttemptDto updated = current with { State = finalState, AuthorizedAmount = authorizedAmount };
+        PaymentAttemptDto updated = current with { State = finalState, AuthorizedAmount = authorizedAmount, DenialCode = denialCode };
         return new ProcessAttemptResult(ProcessAttemptResultCode.Processed, updated);
     }
 
@@ -124,7 +126,7 @@ public class PaymentRepository : IPaymentRepository
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome " +
+            "SELECT AttemptId, RequestKey, ReservationId, RequestingUsername, State, CreatedAt, AuthorizedAmount, ChosenOutcome, DenialCode " +
             "FROM PaymentAttempts WHERE RequestingUsername = @username AND RequestKey = @requestKey";
         cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@requestKey", requestKey);
@@ -163,5 +165,6 @@ public class PaymentRepository : IPaymentRepository
             (PaymentState)reader.GetByte("State"),
             reader.GetDateTime("CreatedAt"),
             reader.IsDBNull(reader.GetOrdinal("AuthorizedAmount")) ? null : reader.GetInt32("AuthorizedAmount"),
-            reader.IsDBNull(reader.GetOrdinal("ChosenOutcome")) ? null : (ChosenOutcome)reader.GetByte("ChosenOutcome"));
+            reader.IsDBNull(reader.GetOrdinal("ChosenOutcome")) ? null : (ChosenOutcome)reader.GetByte("ChosenOutcome"),
+            reader.IsDBNull(reader.GetOrdinal("DenialCode")) ? null : reader.GetString("DenialCode"));
 }

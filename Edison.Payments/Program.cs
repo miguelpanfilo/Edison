@@ -121,20 +121,25 @@ app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, Process
     {
         grpcResult = await grpcClient.InitiatePaymentAsync(attemptId, attempt.ReservationId, username);
     }
-    catch (RpcException)
+    catch (RpcException ex)
     {
-        return Results.Json(new ErrorResponse("temporary_failure", "Error temporal al contactar al principal, reintente más tarde."), statusCode: 503);
+        Console.Error.WriteLine($"Error al llamar al principal por gRPC: {ex.StatusCode} - {ex.Status.Detail}");
+        return ex.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded
+            ? Results.Json(new ErrorResponse("temporary_failure", "Error temporal al contactar al principal, reintente más tarde."), statusCode: 503)
+            : Results.Json(new ErrorResponse("internal_error", "No se pudo procesar el pago por un error interno."), statusCode: 500);
     }
 
     PaymentState finalState;
     PendingActionType? pendingAction;
-    int authorizedAmount;
+    int? authorizedAmount;
+    string? denialCode = null;
 
     if (!grpcResult.Authorized)
     {
         finalState = PaymentState.AuthorizationDenied;
         pendingAction = null;
-        authorizedAmount = 0;
+        authorizedAmount = null;
+        denialCode = grpcResult.Code;
     }
     else if (committed == ChosenOutcome.Rejected)
     {
@@ -149,7 +154,7 @@ app.MapPost("/payments/{attemptId:guid}/process", async (Guid attemptId, Process
         authorizedAmount = grpcResult.Amount;
     }
 
-    ProcessAttemptResult result = await paymentRepo.ProcessAsync(attemptId, finalState, authorizedAmount, pendingAction);
+    ProcessAttemptResult result = await paymentRepo.ProcessAsync(attemptId, finalState, authorizedAmount, denialCode, pendingAction);
     return result.Code == ProcessAttemptResultCode.AttemptNotFound
         ? Results.Json(new ErrorResponse("not_found", "Intento no encontrado."), statusCode: 404)
         : Results.Ok(ToResponse(result.Attempt!));
@@ -165,7 +170,8 @@ static object ToResponse(PaymentAttemptDto attempt) => new
     reservationId = attempt.ReservationId,
     requestKey = attempt.RequestKey,
     state = attempt.State.ToString(),
-    authorizedAmount = attempt.AuthorizedAmount
+    authorizedAmount = attempt.AuthorizedAmount,
+    denialCode = attempt.DenialCode
 };
 
 record PaymentRequest(Guid ReservationId, string RequestKey);
