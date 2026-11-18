@@ -72,6 +72,8 @@ CREATE TABLE IF NOT EXISTS PendingPaymentActions (
     AttemptId CHAR(36) NOT NULL,
     ActionType TINYINT NOT NULL,
     CreatedAt DATETIME NOT NULL,
+    Attempts INT NOT NULL DEFAULT 0,
+    NextAttemptAt DATETIME NULL,
     UNIQUE KEY uq_pending_attempt_action (AttemptId, ActionType)
 );
 
