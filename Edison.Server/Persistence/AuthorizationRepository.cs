@@ -61,7 +61,7 @@ public class AuthorizationRepository : IAuthorizationRepository
 
         try
         {
-            await InsertAttemptAsync(conn, tx, attemptId, reservationId, username, reservation.ReservedPrice.Value, DateTime.Now);
+            await InsertAttemptAsync(conn, tx, attemptId, reservationId, username, reservation.ReservedPrice.Value, Now());
             await tx.CommitAsync();
             return new AuthorizationResult(AuthorizationResultCode.Authorized, reservation.ReservedPrice.Value);
         }
@@ -201,6 +201,12 @@ public class AuthorizationRepository : IAuthorizationRepository
             LastUpdateDate = reader.GetDateTime("LastUpdateDate"),
             ReservedPrice = reader.IsDBNull(reader.GetOrdinal("ReservedPrice")) ? null : reader.GetInt32("ReservedPrice")
         }, reader.GetInt64("Version"));
+    }
+
+    private static DateTime Now()
+    {
+        DateTime now = DateTime.Now;
+        return new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond);
     }
 
     private static async Task InsertAttemptAsync(MySqlConnection conn, MySqlTransaction tx,
