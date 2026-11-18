@@ -15,10 +15,14 @@ string instance = $"{Environment.MachineName}-{Environment.ProcessId}";
 TimeSpan delay = ReceiptsConfig.GenerationDelay;
 
 SaleReceiptWriter writer = new SaleReceiptWriter(ReceiptsConfig.ReceiptsFolder);
+SaleReceiptNotifier? notifier = ReceiptsConfig.NotificationUrl is null ? null : new SaleReceiptNotifier(ReceiptsConfig.NotificationUrl);
 var consumer = new EventConsumer<SaleEventPayload>(ReceiptsConfig.RabbitHost, ReceiptsConfig.RabbitPort,
     ReceiptsConfig.RabbitUser, ReceiptsConfig.RabbitPassword, SalesQueue, $"edison-comprobantes-{instance}", HandleSaleAsync);
 
 Console.WriteLine($"[{instance}] Servidor de comprobantes de venta. Carpeta: '{writer.Folder}'. Demora por comprobante: {delay.TotalSeconds} s. Ctrl+C para cerrar.");
+Console.WriteLine(notifier is null
+    ? $"[{instance}] Notificación externa de comprobantes desactivada."
+    : $"[{instance}] Notificación externa de comprobantes activada: {notifier.Host}.");
 await consumer.RunAsync(shutdown.Token);
 Console.WriteLine($"[{instance}] Servidor de comprobantes cerrado.");
 
@@ -34,6 +38,9 @@ async Task HandleSaleAsync(EventMessage<SaleEventPayload> message, CancellationT
     Console.WriteLine(created
         ? $"[{instance}] Comprobante '{path}' generado (evento {message.EventId})."
         : $"[{instance}] El comprobante '{path}' ya existía con el mismo contenido: el evento {message.EventId} se confirma como repetido.");
+
+    if (notifier is not null)
+        await notifier.NotifyAsync(message.Payload, message.EventId, Path.GetFileName(path), !created, instance, cancellationToken);
 }
 
 void Stop(PosixSignalContext context)
