@@ -73,8 +73,7 @@ public class WebhookNotificationService : BackgroundService
 
             if (response.IsSuccessStatusCode)
             {
-                await _repository.DeletePendingActionAsync(notification.ActionId);
-                await _repository.MarkAsSoldAsync(notification.AttemptId);
+                await _repository.MarkAsSoldAndDeletePendingActionAsync(notification.AttemptId, notification.ActionId);
                 _logger.LogInformation("Acreditación confirmada para intento {AttemptId}.", notification.AttemptId);
                 return;
             }

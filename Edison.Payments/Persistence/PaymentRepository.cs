@@ -222,14 +222,25 @@ public class PaymentRepository : IPaymentRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
-    public async Task MarkAsSoldAsync(Guid attemptId)
+    public async Task MarkAsSoldAndDeletePendingActionAsync(Guid attemptId, Guid actionId)
     {
         await using MySqlConnection conn = await _db.OpenAsync();
-        await using MySqlCommand cmd = conn.CreateCommand();
-        cmd.CommandText =
+        await using MySqlTransaction tx = await conn.BeginTransactionAsync();
+
+        await using MySqlCommand updateCmd = conn.CreateCommand();
+        updateCmd.Transaction = tx;
+        updateCmd.CommandText =
             "UPDATE PaymentAttempts SET State = 3 WHERE AttemptId = @attemptId AND State = 1";
-        cmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
-        await cmd.ExecuteNonQueryAsync();
+        updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await updateCmd.ExecuteNonQueryAsync();
+
+        await using MySqlCommand deleteCmd = conn.CreateCommand();
+        deleteCmd.Transaction = tx;
+        deleteCmd.CommandText = "DELETE FROM PendingPaymentActions WHERE Id = @id";
+        deleteCmd.Parameters.AddWithValue("@id", actionId.ToString());
+        await deleteCmd.ExecuteNonQueryAsync();
+
+        await tx.CommitAsync();
     }
 
     private static async Task<PaymentAttemptDto?> ReadByRequestKeyAsync(MySqlConnection conn, string username, string requestKey)

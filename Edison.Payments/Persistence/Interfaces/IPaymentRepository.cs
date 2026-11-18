@@ -13,7 +13,7 @@ public interface IPaymentRepository
     Task DeletePendingActionAsync(Guid actionId);
     Task<IEnumerable<PendingWebhookDto>> GetPendingWebhooksAsync();
     Task UpdateWebhookAttemptAsync(Guid actionId, DateTime nextAttemptAt);
-    Task MarkAsSoldAsync(Guid attemptId);
+    Task MarkAsSoldAndDeletePendingActionAsync(Guid attemptId, Guid actionId);
 }
 
 public enum ProcessAttemptResultCode
