@@ -90,6 +90,14 @@ public class WebhookNotificationService : BackgroundService
             }
 
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (status == 409)
+            {
+                _logger.LogWarning("Acreditación ya registrada para intento {AttemptId}. Limpiando acción pendiente.",
+                    notification.AttemptId);
+                await _repository.DeletePendingActionAsync(notification.ActionId);
+                await _repository.MarkAsSoldAsync(notification.AttemptId);
+                return;
+            }
             _logger.LogError("Fallo permanente en webhook para intento {AttemptId}: {Status} {Body}.",
                 notification.AttemptId, status, body);
             await _repository.DeletePendingActionAsync(notification.ActionId);
