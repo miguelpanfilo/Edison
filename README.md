@@ -936,13 +936,13 @@ Enviar `subscribe` otra vez devuelve un `snapshot` nuevo. Cualquier otro mensaje
 
 **Aislamiento entre conexiones y TCP.** La operación que origina el cambio solo deja el mensaje en una cola en memoria por conexión y no espera el envío. Una tarea por conexión toma los mensajes de su cola y los envía de a uno, porque un WebSocket admite un solo envío a la vez. Un cliente lento o caído no demora las operaciones TCP ni a las otras conexiones; si acumula 256 mensajes pendientes, el servidor aborta esa conexión y el cliente se resincroniza al reconectar. Cada 30 segundos el servidor envía una trama de keep-alive para detectar conexiones caídas.
 
-**Prueba con Postman.** Crear dos requests de tipo WebSocket a `ws://localhost:5001/ws/catalog` con el header `Authorization`, conectar y enviar `{"type":"subscribe"}` en cada una. Modificar un precio y reservar una unidad desde el cliente TCP: las dos reciben `catalogChanged`. Desconectar una, hacer otra reserva, reconectar y enviar `subscribe`: el `snapshot` trae la disponibilidad y la versión actuales, y la otra conexión siguió recibiendo los cambios.
+**Prueba con Postman.** Crear dos requests de tipo WebSocket a `ws://localhost:5001/ws/catalog` con el header `Authorization`, conectar y enviar `{"type":"subscribe"}` en cada una. Modificar un precio y reservar una unidad desde el cliente TCP: las dos reciben `catalogChanged`. Desconectar una, hacer otra reserva, reconectar y enviar `subscribe`: el `snapshot` trae la disponibilidad y la versión actuales, y la otra conexión siguió recibiendo los cambios. El procedimiento completo, con el resultado esperado de cada paso, está en [`postman/websocket.md`](postman/websocket.md).
 
 Para una base existente, aplicar `migrations/010-catalog-version.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
 #### Colección Postman
 
-Los endpoints REST del servidor principal y del servidor de pagos se prueban con la colección de la carpeta `postman/`, que cumple el rol del cliente web de pagos. La guía de importación, autenticación y ejecución está en [`postman/README.md`](postman/README.md).
+Los endpoints REST del servidor principal y del servidor de pagos se prueban con la colección de la carpeta `postman/`, que cumple el rol del cliente web de pagos. La guía de importación, autenticación y ejecución, y los escenarios de catálogo y reservas, están en [`postman/README.md`](postman/README.md). La prueba por WebSocket, que Newman no ejecuta, está en [`postman/websocket.md`](postman/websocket.md).
 
 #### Servidor de comprobantes de venta
 
