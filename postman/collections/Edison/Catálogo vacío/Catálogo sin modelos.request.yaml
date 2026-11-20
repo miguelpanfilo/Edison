@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{principal_url}}/catalog"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt_base_vacia}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Obtuvo el token', () => pm.expect(pm.variables.get('jwt_base_vacia')).to.be.a('string').and.not.empty);
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      pm.test('Devuelve una lista vacía', () => pm.expect(pm.response.json()).to.eql([]));
+    language: text/javascript
+order: 1000

@@ -1,0 +1,3 @@
+$kind: collection
+description: Dos conexiones al catálogo en tiempo real. El Postman CLI no ejecuta requests WebSocket; se prueban a mano desde la app siguiendo postman/websocket.md.
+order: 6000

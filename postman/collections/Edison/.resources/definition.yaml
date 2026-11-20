@@ -1,0 +1,8 @@
+$kind: collection
+description: Requests REST del servidor principal y del servidor de pagos de Edison. Ver postman/README.md para importar, elegir el entorno y ejecutar.
+auth:
+  - id: 8e6805a9-680b-4af8-8868-c9cf2270fe27
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{jwt}}"

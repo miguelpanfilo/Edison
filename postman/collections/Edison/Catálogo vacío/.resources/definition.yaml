@@ -1,0 +1,14 @@
+$kind: collection
+description: Requiere un servidor principal con la base vacía y el usuario registrado desde el cliente TCP. No forma parte de la ejecución normal. Ver postman/README.md.
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      // El token queda en una variable local del request: no se guarda en el entorno.
+      pm.sendRequest({
+          url: pm.variables.get('principal_url') + '/auth/login',
+          method: 'POST',
+          header: { 'Content-Type': 'application/json' },
+          body: { mode: 'raw', raw: JSON.stringify({ username: pm.variables.get('usuario'), password: pm.variables.get('password') }) }
+      }, (err, res) => pm.variables.set('jwt_base_vacia', !err && res.code === 200 ? res.json().token : ''));
+    language: text/javascript
+order: 4000

@@ -1,0 +1,4 @@
+$kind: websocket-message
+content: '{"type":"subscribe"}'
+contentType: text
+order: 1000

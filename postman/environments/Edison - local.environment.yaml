@@ -1,0 +1,38 @@
+name: Edison - local
+values:
+  - key: principal_url
+    value: 'http://localhost:5001'
+  - key: pagos_url
+    value: 'http://localhost:5004'
+  - key: usuario
+    value: demo1
+  - key: password
+    value: demo1234
+  - key: jwt
+    value: ''
+  - key: jwt_usuario
+    value: ''
+  - key: jwt_vencimiento
+    value: ''
+  - key: usuario_b
+    value: demo2
+  - key: password_b
+    value: demo1234
+  - key: jwt_b
+    value: ''
+  - key: usuario_sin_reservas
+    value: demo3
+  - key: password_sin_reservas
+    value: demo1234
+  - key: catalogo_versiones
+    value: ''
+  - key: reservas_a_ids
+    value: ''
+  - key: reserva_a_id
+    value: ''
+  - key: reserva_a_modelo
+    value: ''
+  - key: reserva_a_precio
+    value: ''
+  - key: reserva_a_version
+    value: ''

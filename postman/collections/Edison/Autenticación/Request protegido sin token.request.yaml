@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{principal_url}}/auth/me"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 401', () => pm.response.to.have.status(401));
+      pm.test('Informa el motivo', () => pm.expect(pm.response.json().code).to.eql('unauthorized'));
+    language: text/javascript
+order: 2000

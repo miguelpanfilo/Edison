@@ -1,0 +1,33 @@
+$kind: http-request
+url: "{{principal_url}}/reservations/me"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt_b}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+
+      const reservas = pm.response.json();
+      const condicion = { Pending: 'Sin confirmar', Sold: 'Pago completado', Rejected: 'No aplica', Cancelled: 'No aplica' };
+      pm.test('Cada reserva tiene id, modelo, estado, precio reservado y elegibilidad de pago coherente', () => {
+          reservas.forEach(r => {
+              pm.expect(r.id).to.match(/^[0-9a-f-]{36}$/);
+              pm.expect(r.vehicleModelName).to.be.a('string').and.not.empty;
+              pm.expect(['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Sold']).to.include(r.state);
+              pm.expect(r.reservedPrice === null || r.reservedPrice > 0, `reservedPrice de ${r.id}`).to.be.true;
+              const esperada = r.state === 'Confirmed'
+                  ? (r.reservedPrice === null ? 'Sin precio reservado' : 'Pago pendiente')
+                  : condicion[r.state];
+              pm.expect(r.paymentCondition, `paymentCondition de ${r.id}`).to.eql(esperada);
+          });
+      });
+
+      const idsA = JSON.parse(pm.environment.get('reservas_a_ids') || 'null');
+      pm.test('Hay reservas de A para comparar',() => pm.expect(idsA).to.be.an('array').that.is.not.empty);
+      pm.test('B tiene al menos una reserva', () => pm.expect(reservas).to.not.be.empty);
+      pm.test('A y B no comparten ninguna reserva', () => pm.expect(reservas.filter(r => (idsA || []).includes(r.id))).to.be.empty);
+    language: text/javascript
+order: 6000
