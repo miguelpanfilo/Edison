@@ -338,6 +338,7 @@ docker compose down -v
 | `statistics` | `statistics.env.variables` (+ `statistics.env`) | `5003` (gRPC) |
 | `payments` | `payments.env.variables` (+ `payments.env`) | `5004` (REST) |
 | `admin` | `admin.env.variables` (+ `admin.env`) | — |
+| `payments-client` | `payments-client.env.variables` (+ `payments-client.env`) | — |
 | `receipts` | `receipts.env.variables` (+ `receipts.env`) | — (ver [Varias instancias con Docker](#servidor-de-comprobantes-de-venta)) |
 
 ### Configuración local y datos de prueba
@@ -940,9 +941,43 @@ Enviar `subscribe` otra vez devuelve un `snapshot` nuevo. Cualquier otro mensaje
 
 Para una base existente, aplicar `migrations/010-catalog-version.sql` (ver [Aplicar migraciones](#aplicar-migraciones)).
 
+#### Cliente de pagos
+
+`Edison.PaymentsClient` es el módulo Cliente Web de Pagos (CWP1 a CWP4). Es una consola: los docentes aclararon que no hace falta una página web, pero sí un proyecto propio para este cliente. Usa el REST y el WebSocket del principal y el REST del servidor de pagos; no accede a MySQL ni a RabbitMQ.
+
+| Variable | Descripción | Valor por defecto |
+|---|---|---|
+| `EDISON_PRINCIPAL_URL` | URL REST del servidor principal. El WebSocket del catálogo se arma con la misma dirección (`ws://.../ws/catalog`) | `http://localhost:5001` |
+| `EDISON_PAGOS_URL` | URL REST del servidor de pagos | `http://localhost:5004` |
+
+Docker Compose usa `payments-client.env.variables` (+ `payments-client.env`), que apunta a `http://server:5001` y `http://payments:5004`. Con el principal y pagos levantados:
+
+```bash
+docker compose run --rm --build payments-client
+```
+
+Desde el host, sin Docker, toma los valores por defecto:
+
+```bash
+dotnet run --project Edison.PaymentsClient
+```
+
+**Iniciar sesión y cerrar sesión (CWP1).** El login llama a `POST /auth/login` con los mismos usuarios de los obligatorios 1 y 2 (por ejemplo `demo1` / `demo1234`). El JWT queda solo en la memoria del cliente y viaja en el header `Authorization: Bearer` de cada pedido, al principal y a pagos. Cerrar sesión descarta el token; el servidor no guarda sesiones, así que no hay nada que avisarle. Si el token vence (`EDISON_JWT_DURACION_MINUTOS`), el servidor responde `401`, el cliente descarta el token y vuelve al menú de inicio de sesión.
+
+**1. Ver catálogo (CWP2).** `GET /catalog`: nombre, precio y unidades disponibles de los modelos activos.
+
+**2. Ver catálogo en vivo (CWP3).** Abre un WebSocket a `/ws/catalog` con el JWT en el handshake, envía `subscribe` y muestra el `snapshot`. Después redibuja la tabla con cada `catalogChanged`, sin volver a pedir el catálogo: un cambio de precio o de stock hecho desde el cliente TCP aparece solo. Aplica un dato solo si su `version` es mayor que la conocida para ese modelo; la pantalla cuenta los aplicados y los descartados. La escucha corre en una `Task` mientras la consola espera el Enter. Al volver al menú, el cliente envía `close` con `1000` y espera el `close` del servidor. Si el servidor corta la conexión, la pantalla lo avisa.
+
+**3. Mis reservas y pagos (CWP4).** Lista `GET /reservations/me` con el estado y el precio reservado de cada reserva. Para una reserva:
+
+- **Pedir pago.** `POST /payments` con una `requestKey` nueva y después `POST /payments/{attemptId}/process` con el resultado simulado que se elija: acreditar o rechazar. El importe es el precio reservado, no el del catálogo. Si un pedido falla por red o por tiempo de espera, no se sabe si llegó: el cliente ofrece repetirlo con los mismos datos, y con la misma `requestKey` el servidor de pagos devuelve el intento ya creado en vez de crear otro.
+- **Ver pagos de la reserva.** `GET /reservations/{id}/payments`: cada intento con su estado, importe y, si corresponde, el motivo de rechazo de la autorización, el aviso al principal o la liberación de la reserva.
+
+El cliente no valida reglas de negocio: si la reserva no está confirmada, ya tiene otro pago o ya está pagada, el servidor deniega la autorización y el cliente muestra el motivo.
+
 #### Colección Postman
 
-Los endpoints REST del servidor principal y del servidor de pagos se prueban con la colección de la carpeta `postman/`, que cumple el rol del cliente web de pagos. La guía de importación, autenticación y ejecución está en [`postman/README.md`](postman/README.md).
+Los endpoints REST del servidor principal y del servidor de pagos también se prueban con la colección de la carpeta `postman/`. La guía de importación, autenticación y ejecución está en [`postman/README.md`](postman/README.md).
 
 #### Servidor de comprobantes de venta
 
@@ -1054,9 +1089,10 @@ Todas las imágenes se compilan desde el código fuente con la raíz de la soluc
 | Estadísticas | `Edison.Statistics/Dockerfile` | `aspnet:8.0` (multi-stage) | `statistics.env.variables` | Volumen `statistics-data` (`/app/datos/estadisticas.json`) |
 | Pagos | `Edison.Payments/Dockerfile` | `aspnet:8.0` (multi-stage) | `payments.env.variables` | MySQL, tablas `PaymentAttempts` y `PendingPaymentActions` |
 | Administrativo | `Edison.AdminClient/Dockerfile` | `runtime:8.0` (multi-stage) | `admin.env.variables` | — |
+| Cliente de pagos | `Edison.PaymentsClient/Dockerfile` | `runtime:8.0` (multi-stage) | `payments-client.env.variables` | — |
 | Comprobantes de venta | `Edison.Receipts/Dockerfile` | `runtime:8.0` (multi-stage) | `receipts.env.variables` | `./Comprobantes/Ventas` |
 
-Hosts, puertos y claves salen de los archivos de variables; ninguna imagen tiene direcciones fijas. Estadísticas y pagos usan `aspnet` porque exponen gRPC y REST con ASP.NET Core; el administrativo y el servidor de comprobantes son consolas y les alcanza con `runtime`.
+Hosts, puertos y claves salen de los archivos de variables; ninguna imagen tiene direcciones fijas. Estadísticas y pagos usan `aspnet` porque exponen gRPC y REST con ASP.NET Core; el administrativo, el cliente de pagos y el servidor de comprobantes son consolas y les alcanza con `runtime`.
 
 #### Con Docker Compose
 
@@ -1064,9 +1100,10 @@ Hosts, puertos y claves salen de los archivos de variables; ninguna imagen tiene
 docker compose up -d --wait mysql rabbitmq
 docker compose up -d --build server statistics payments
 docker compose run --rm --build admin
+docker compose run --rm --build payments-client
 ```
 
-El administrativo es interactivo: `docker compose run` le asigna una terminal (el servicio tiene `stdin_open` y `tty`). Se cierra desde su menú y `--rm` borra el contenedor al salir.
+El administrativo y el cliente de pagos son interactivos: `docker compose run` les asigna una terminal (los servicios tienen `stdin_open` y `tty`). Se cierra desde su menú y `--rm` borra el contenedor al salir.
 
 Recrear los servicios no borra sus datos: el JSON de estadísticas queda en el volumen `statistics-data` y los intentos de pago en MySQL (volumen `mysql-data`). Por ejemplo, después de cambiar una variable:
 
