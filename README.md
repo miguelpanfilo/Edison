@@ -942,7 +942,7 @@ Para una base existente, aplicar `migrations/010-catalog-version.sql` (ver [Apli
 
 #### Colección Postman
 
-Los endpoints REST del servidor principal y del servidor de pagos se prueban con la colección de la carpeta `postman/`, que cumple el rol del cliente web de pagos. La guía de importación, autenticación y ejecución, y los escenarios de catálogo y reservas, están en [`postman/README.md`](postman/README.md). La prueba por WebSocket, que Newman no ejecuta, está en [`postman/websocket.md`](postman/websocket.md).
+Los endpoints REST del servidor principal y del servidor de pagos se prueban con la colección de la carpeta `postman/`, en formato v3 de Postman, que cumple el rol del cliente web de pagos. Cómo abrirla y ejecutarla, la autenticación y los escenarios de catálogo y reservas están en [`postman/README.md`](postman/README.md). La prueba por WebSocket, que el Postman CLI no ejecuta, está en [`postman/websocket.md`](postman/websocket.md).
 
 #### Servidor de comprobantes de venta
 

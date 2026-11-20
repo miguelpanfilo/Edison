@@ -2,13 +2,11 @@
 
 Procedimiento para comprobar CWP3 con Postman: el principal envía los cambios de precio y disponibilidad por WebSocket, incluidos los que se hacen desde el cliente TCP, y un cliente que se reconecta recupera los valores vigentes sin aplicar datos viejos. El contrato completo (mensajes, versiones y códigos de cierre) está en el README principal, sección "Servidor principal: catálogo en tiempo real por WebSocket".
 
-Newman no ejecuta requests WebSocket, así que esta parte se prueba a mano.
+El Postman CLI no ejecuta requests WebSocket, así que esta parte se prueba a mano desde la app de Postman.
 
-## Por qué los requests no están en `Edison.postman_collection.json`
+## Dónde están los requests
 
-Postman no exporta requests WebSocket al formato de colección v2.1 que usa este repositorio. Además, una colección que mezcla HTTP y WebSocket pasa a ser multiprotocolo y pierde el soporte de scripts, del que dependen los tests de la colección `Edison`.
-
-Por eso los requests WebSocket se crean a mano con los datos de esta guía y se guardan en una colección aparte, por ejemplo `Edison WebSocket`. **No agregarlos a la colección `Edison`.**
+En la carpeta **WebSocket** de la colección `Edison`: C1 y C2, con el mensaje `subscribe` guardado. C1 tiene además el mensaje **Mensaje inválido**, para el caso de error. Al ejecutar la colección con el Postman CLI, estos requests se omiten.
 
 ## Preparación
 
@@ -18,9 +16,9 @@ Por eso los requests WebSocket se crean a mano con los datos de esta guía y se 
 
 Los modelos de prueba los creó cada usuario de prueba: BYD Dolphin es de `demo1`. Solo el creador puede modificar un modelo, y el servidor rechaza la modificación si el modelo no tiene unidades disponibles o si el stock nuevo no supera las unidades reservadas.
 
-## Crear las dos conexiones
+## Las dos conexiones
 
-En la colección `Edison WebSocket`, crear dos requests de tipo **WebSocket**, **C1** y **C2**, con:
+C1 y C2 tienen la misma configuración:
 
 | Campo | Valor |
 |---|---|
@@ -66,7 +64,7 @@ Un dato viejo puede llegar después de uno nuevo. El servidor registra la conexi
 |---|---|
 | Conectar sin el header `Authorization`, o con un token alterado | El handshake responde `401` y no se abre la conexión. |
 | Enviar un request HTTP `GET` común a `{{principal_url}}/ws/catalog`, con el token | `400` con `{"code":"websocket_required",...}`. Sin token responde `401` antes de llegar a esa validación. |
-| Enviar `{"type":"hola"}` por una conexión abierta | `{"type":"error","code":"invalid_message",...}`. La conexión sigue abierta. |
+| Enviar el mensaje **Mensaje inválido** (`{"type":"hola"}`) por C1 abierta | `{"type":"error","code":"invalid_message",...}`. La conexión sigue abierta. |
 | Cerrar una conexión con **Disconnect** | Las demás conexiones siguen recibiendo cambios. |
 
 El token se valida solo en el handshake: una conexión abierta sigue activa aunque el token venza después.

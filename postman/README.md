@@ -2,15 +2,17 @@
 
 El cliente web de pagos no tiene interfaz propia: los endpoints REST del servidor principal y del servidor de pagos se consumen desde Postman con esta colección.
 
-| Archivo | Contenido |
+La colección y el entorno están en el formato de colección v3 de Postman: un archivo YAML por request, con los requests HTTP y WebSocket en la misma colección. Requiere Postman 12 o posterior. Newman no ejecuta este formato; desde la terminal se usa el [Postman CLI](#ejecución-desde-la-terminal).
+
+| Ruta | Contenido |
 |---|---|
-| `Edison.postman_collection.json` | Colección `Edison`, con una carpeta por grupo de escenarios |
-| `Edison.local.postman_environment.json` | Entorno de ejemplo `Edison - local`, sin token |
+| `collections/Edison/` | Colección `Edison`, con una carpeta por grupo de escenarios |
+| `environments/Edison - local.environment.yaml` | Entorno de ejemplo `Edison - local`, sin token |
 | `websocket.md` | Prueba manual del catálogo en tiempo real por WebSocket |
 
-## Importar y elegir el entorno
+## Abrir la colección y elegir el entorno
 
-1. En Postman, **Import** y seleccionar los dos archivos.
+1. En la app de Postman, conectar un workspace a la carpeta del repositorio con Native Git y abrir la vista local (Local View). Los pasos están en [Set up Native Git](https://learning.postman.com/docs/use/native-git/setup). En esa vista, los cambios se guardan en los archivos de `postman/`.
 2. Elegir el entorno **Edison - local** en el selector de entornos.
 3. Ajustar las variables si el despliegue no usa los valores por defecto:
 
@@ -28,10 +30,13 @@ El cliente web de pagos no tiene interfaz propia: los endpoints REST del servido
 | `catalogo_versiones` | vacío | Última versión, precio y unidades vistos de cada modelo |
 | `reservas_a_ids` | vacío | IDs de las reservas de A, para compararlos con las de B |
 | `reserva_a_id`, `reserva_a_modelo`, `reserva_a_precio` | vacío | Reserva confirmada más reciente de A (R1) |
+| `reserva_a_version` | vacío | Versión del modelo de R1 vista en **Catálogo** |
 
 Los usuarios `demo1`, `demo2` y `demo3` existen si el servidor principal se inició con `EDISON_CARGAR_DATOS=true`. Cualquier usuario registrado desde el cliente TCP sirve igual.
 
 Las variables de la última tabla las completan los scripts: no hace falta buscar IDs en MySQL.
+
+`jwt` y `jwt_b` no están marcadas como secretas: el Postman CLI no deja que los scripts escriban en variables secretas, y con esa marca los requests salen sin token.
 
 ## Autenticación
 
@@ -88,12 +93,13 @@ Consulta `GET /catalog` y `GET /reservations/me` con dos usuarios. El cliente we
 
 Comprueba que cambiar el precio de un modelo no cambia el precio de las reservas ya hechas.
 
-1. Ejecutar **Catálogo y reservas**.
+1. Ejecutar **Catálogo y reservas**. **Reservas de A** guarda R1 y la versión del modelo, y los imprime en la consola.
 2. Desde el cliente TCP, con `demo1`, modificar el precio de BYD Dolphin a 30000.
-3. Ejecutar **Precio vigente y precio reservado** en el mismo entorno.
+3. Ejecutar **Precio vigente y precio reservado** en el mismo entorno. Con el Postman CLI, que no conserva el entorno entre ejecuciones, pasar los valores impresos en el paso 1 (ver [Ejecución desde la terminal](#ejecución-desde-la-terminal)).
 
 | Request | Resultado esperado |
 |---|---|
+| Login A | 200; guarda el JWT de A |
 | Catálogo después del cambio de precio | BYD Dolphin con precio 30000, distinto del reservado, y una versión posterior a la vista en el paso 1 |
 | La reserva conserva el precio reservado | R1 sigue con `reservedPrice` 28000 |
 
@@ -122,7 +128,7 @@ docker compose up -d
 
 ## WebSocket
 
-La prueba del catálogo en tiempo real se hace a mano, porque Newman no ejecuta requests WebSocket. Pasos, mensajes y resultados esperados en [`websocket.md`](websocket.md).
+La carpeta **WebSocket** tiene dos conexiones, C1 y C2, al catálogo en tiempo real. Se prueban a mano desde la app: el Postman CLI no ejecuta requests WebSocket y los omite al correr la colección (`Skipping 2 unsupported item(s)`). Pasos, mensajes y resultados esperados en [`websocket.md`](websocket.md).
 
 ## Carpeta Token vencido
 
@@ -141,33 +147,39 @@ Requiere iniciar el servidor principal con una duración de token de 0 minutos, 
 
 ## Ejecución desde la terminal
 
-Con Node.js instalado, [Newman](https://github.com/postmanlabs/newman) ejecuta la misma colección sin abrir Postman:
+El [Postman CLI](https://learning.postman.com/docs/postman-cli/postman-cli-installation) ejecuta la colección sin abrir la app. Desde la raíz del repositorio:
 
 ```bash
-npx newman run postman/Edison.postman_collection.json \
-  -e postman/Edison.local.postman_environment.json \
-  --folder "Autenticación"
+postman collection run postman/collections/Edison \
+  -e "postman/environments/Edison - local.environment.yaml" \
+  -i "Autenticación"
 ```
 
-Newman no guarda las variables entre ejecuciones. Para la carpeta **Precio vigente y precio reservado**, exportar el entorno de la primera ejecución y usarlo en la segunda:
+`-i` elige una carpeta y se puede repetir. Para usar otros usuarios sin editar el entorno, agregar `--env-var usuario=... --env-var password=...` (y lo mismo con `usuario_b` y `usuario_sin_reservas`).
+
+Una colección local que no está vinculada a un workspace se ejecuta igual, pero sus resultados no se suben a Postman.
+
+El CLI no guarda las variables entre ejecuciones. Para la carpeta **Precio vigente y precio reservado**, la primera ejecución imprime los valores de R1 en la consola y la segunda los recibe con `--env-var`:
 
 ```bash
-npx newman run postman/Edison.postman_collection.json \
-  -e postman/Edison.local.postman_environment.json \
-  --folder "Catálogo y reservas" --export-environment /tmp/edison-env.json
+postman collection run postman/collections/Edison \
+  -e "postman/environments/Edison - local.environment.yaml" \
+  -i "Catálogo y reservas"
+# Reservas de A imprime reserva_a_id, reserva_a_modelo, reserva_a_precio y reserva_a_version
 
 # cambiar el precio desde el cliente TCP
 
-npx newman run postman/Edison.postman_collection.json \
-  -e /tmp/edison-env.json --folder "Precio vigente y precio reservado"
+postman collection run postman/collections/Edison \
+  -e "postman/environments/Edison - local.environment.yaml" \
+  -i "Precio vigente y precio reservado" \
+  --env-var reserva_a_id=<id> --env-var "reserva_a_modelo=BYD Dolphin" \
+  --env-var reserva_a_precio=28000 --env-var reserva_a_version=<versión>
 ```
 
-El entorno exportado contiene los JWT de A y B: no versionarlo.
+## Sin credenciales en el repositorio
 
-## Exportar sin credenciales
-
-Los scripts guardan el token como valor actual del entorno, y Postman solo exporta los valores iniciales. Antes de versionar una exportación, ejecutar **Logout local** y confirmar que el archivo no contiene un JWT:
+Los scripts guardan los tokens en el entorno. Antes de commitear cambios hechos desde la app, ejecutar **Logout local** y confirmar que ningún archivo de `postman/` contiene un JWT:
 
 ```bash
-grep -c eyJ postman/*.json
+grep -rl eyJ postman/collections postman/environments
 ```
