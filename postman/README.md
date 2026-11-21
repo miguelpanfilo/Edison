@@ -31,8 +31,10 @@ La colección y el entorno están en el formato de colección v3 de Postman: un 
 | `reservas_a_ids` | vacío | IDs de las reservas de A, para compararlos con las de B |
 | `reserva_a_id`, `reserva_a_modelo`, `reserva_a_precio` | vacío | Reserva confirmada más reciente de A (R1) |
 | `reserva_a_version` | vacío | Versión del modelo de R1 vista en **Catálogo** |
+| `clave_interna` | `edison-clave-interna-dev` | Clave interna de desarrollo, la misma de `payments.env.variables`; la envían los requests a `/webhook/acreditacion` |
+| `pago_*`, `rechazo_*`, `reintento_*`, `ajena_*`, `vendida_*`, `pausa_*` | vacío | Reserva, clave de idempotencia e intento de cada escenario de pagos |
 
-Los usuarios `demo1`, `demo2` y `demo3` existen si el servidor principal se inició con `EDISON_CARGAR_DATOS=true`. Cualquier usuario registrado desde el cliente TCP sirve igual.
+Los usuarios `demo1`, `demo2` y `demo3` existen si el servidor principal se inició con `EDISON_CARGAR_DATOS=true` sobre una base vacía. Ese mismo seed deja las reservas que necesitan las carpetas: tres de `demo1` (Tesla Model 3, Renault Kwid E-Tech y BYD Dolphin) y una de `demo2` (Tesla Model 3), que se confirman solas a los 10 segundos. `demo3` no tiene reservas. Cualquier usuario registrado desde el cliente TCP sirve igual, si se le hacen las reservas a mano.
 
 Las variables de la última tabla las completan los scripts: no hace falta buscar IDs en MySQL.
 
@@ -65,15 +67,9 @@ Se ejecuta en orden, con la configuración normal del servidor: clic derecho sob
 
 ## Carpeta Catálogo y reservas
 
-Consulta `GET /catalog` y `GET /reservations/me` con dos usuarios. El cliente web no crea reservas: los datos se preparan antes con el cliente TCP.
+Consulta `GET /catalog` y `GET /reservations/me` con dos usuarios. Las reservas no se crean por REST: las deja el seed, o se hacen antes desde el cliente TCP.
 
-**Preparación.** Desde el cliente TCP, con datos de prueba recién cargados:
-
-1. `demo1` solicita una reserva de BYD Dolphin (R1, a 28000).
-2. `demo2` solicita una reserva de cualquier modelo.
-3. Esperar la confirmación (`EDISON_TIEMPO_CONFIRMACION_SEGUNDOS`, 10 por defecto).
-
-`demo3` no reserva nada.
+**Preparación.** Con el seed no hace falta nada. Sin el seed, desde el cliente TCP: `demo1` reserva BYD Dolphin (R1, a 28000), `demo2` reserva cualquier modelo, `demo3` no reserva, y se espera la confirmación (`EDISON_TIEMPO_CONFIRMACION_SEGUNDOS`, 10 por defecto).
 
 | Request | Resultado esperado |
 |---|---|
@@ -93,8 +89,8 @@ Consulta `GET /catalog` y `GET /reservations/me` con dos usuarios. El cliente we
 
 Comprueba que cambiar el precio de un modelo no cambia el precio de las reservas ya hechas.
 
-1. Ejecutar **Catálogo y reservas**. **Reservas de A** guarda R1 y la versión del modelo, y los imprime en la consola.
-2. Desde el cliente TCP, con `demo1`, modificar el precio de BYD Dolphin a 30000.
+1. Ejecutar **Catálogo y reservas**. **Reservas de A** guarda R1 y la versión del modelo, y los imprime en la consola. R1 es la reserva confirmada más reciente de A; con el seed es BYD Dolphin, pero las reservas creadas en el mismo segundo no tienen un orden garantizado, así que conviene mirar el modelo que imprime.
+2. Desde el cliente TCP, con el creador del modelo de R1 (`demo1` para BYD Dolphin), modificar su precio, por ejemplo a 30000.
 3. Ejecutar **Precio vigente y precio reservado** en el mismo entorno. Con el Postman CLI, que no conserva el entorno entre ejecuciones, pasar los valores impresos en el paso 1 (ver [Ejecución desde la terminal](#ejecución-desde-la-terminal)).
 
 | Request | Resultado esperado |
@@ -145,6 +141,104 @@ Requiere iniciar el servidor principal con una duración de token de 0 minutos, 
 3. Ejecutar la carpeta **Token vencido**: el login responde 200 y los requests protegidos del principal y de pagos responden 401.
 4. Quitar la línea de `server.env` y recrear el servidor otra vez.
 
+## Pagos
+
+Las carpetas de pagos usan la API REST del servidor de pagos (`pagos_url`) con el JWT del principal. Cada una hace su propio login y busca sus reservas con `GET /reservations/me`, así que se puede ejecutar sola. Cada carpeta consume una reserva confirmada de `demo1`: las reservas del seed alcanzan para una ejecución completa. Para repetir, volver a cargar el seed (ver [Ejecución completa desde cero](#ejecución-completa-desde-cero)) o hacer nuevas reservas desde el cliente TCP.
+
+**Clave de idempotencia.** `POST /payments` recibe `reservationId` y `requestKey`. Cada operación nueva genera su clave con `{{$guid}}` en el script previo y la guarda en el entorno. Los requests que simulan un reintento reutilizan la clave guardada. Repetir una clave con la misma reserva devuelve el intento ya creado (200), y repetirla con otra reserva da 409.
+
+**Procesamiento en segundo plano.** La entrega del webhook al principal (cada 10 s) y la liberación de una reserva tras un rechazo (cada 15 s) no son inmediatas. Los requests que las comprueban consultan el intento cada 2 s, hasta 45 s, antes de enviarse, y dejan en la consola cuánto esperaron (por ejemplo, `state=Sold tras 5 consultas en 8 s`). El Postman CLI muestra esas consultas como `[errored] Could not read response data`: es solo la presentación de los requests que lanza un script, no un error.
+
+### Carpeta Pago acreditado e idempotencia
+
+| Request | Resultado esperado |
+|---|---|
+| Login A | 200; guarda el JWT de A |
+| Reserva de A para pagar | 200; elige la reserva confirmada más reciente con "Pago pendiente" |
+| Solicitar pago con un importe agregado | 201; intento `Pending`, sin procesar y sin importe. El cuerpo incluye `"amount": 1`, que no es parte del contrato |
+| Repetir la solicitud con la misma clave | 200 con el mismo intento: no crea otro |
+| Misma clave con otra reserva | 409 `conflict` |
+| Procesar como acreditado | `Accredited` por el precio reservado (no por el `amount` enviado), con la notificación al principal `Pending` |
+| Procesar de nuevo con otro resultado | El resultado ya registrado no cambia |
+| Pago entregado al principal | Espera la entrega: `Sold` y notificación `Delivered` |
+| Reserva vendida en el principal | `Sold`, "Pago completado" y el mismo precio reservado |
+| Historial de la reserva pagada | Un solo intento, vendido por el precio reservado |
+| Notificación sin clave interna | 401 |
+| Notificación con importe adulterado | 422 `amount_mismatch` |
+| Notificación repetida | 200 con el `saleId` de la venta |
+| Notificación repetida otra vez | 200 con el mismo `saleId`: no registra otra venta |
+
+Las notificaciones llaman a `POST /webhook/acreditacion` del principal, el endpoint interno que usa el servidor de pagos, con la clave de `clave_interna`. Comprueban el contrato del webhook: una misma notificación no genera dos ventas y un importe distinto del autorizado se rechaza.
+
+### Carpeta Pago rechazado y reintento
+
+| Request | Resultado esperado |
+|---|---|
+| Login A | 200 |
+| Reserva de A para pagar | Otra reserva confirmada de A con pago pendiente |
+| Solicitar pago | 201 con una clave nueva |
+| Procesar como rechazado | `Rejected` con el precio reservado, sin notificación y con la liberación `Pending` |
+| Reserva liberada | Espera la liberación: `release` `Completed` |
+| Reserva sigue elegible | La reserva sigue `Confirmed` con "Pago pendiente" |
+| Repetir la clave rechazada | 200 con el intento rechazado: una clave usada no sirve para pagar de nuevo |
+| Reintentar con una clave nueva | 201; un intento distinto |
+| Procesar el reintento como acreditado | `Accredited` por el precio reservado |
+| Reintento entregado al principal | Espera la entrega: `Sold` y `Delivered` |
+| Historial con el rechazo y el reintento | Los dos intentos, el rechazado y el vendido, ambos con el precio reservado |
+
+### Carpeta Pagos inválidos
+
+Necesita una reserva confirmada de B (la del seed) y una reserva vendida de A, que deja **Pago acreditado e idempotencia**.
+
+| Request | Resultado esperado |
+|---|---|
+| Login A, Login B | 200 |
+| Reserva de B | Una reserva confirmada de B con pago pendiente |
+| Reserva vendida de A | Una reserva `Sold` de A |
+| A pide el pago de la reserva de B | 201: pagos registra la solicitud, porque no conoce a los dueños de las reservas |
+| Procesar el pago de la reserva ajena | `AuthorizationDenied` con `ReservationNotFound`: sin importe ni notificación |
+| B no ve el intento de A | El historial de B no lo incluye |
+| B no puede consultar el intento de A | 404 |
+| La reserva de B sigue elegible | `Confirmed` con "Pago pendiente" |
+| Pedir el pago de una reserva vendida | 201 |
+| Procesar con un resultado inválido | 422 `invalid_data` |
+| Procesar el pago de la reserva vendida | `AuthorizationDenied` con `AlreadySold`, sin importe |
+
+Una reserva pendiente no se puede preparar de forma reproducible, porque el principal la confirma sola a los 10 s. La reserva bloqueada por otro pago en curso se prueba en **Webhook pausado**.
+
+### Carpetas Webhook pausado y Webhook reactivado
+
+Comprueban que un pago acreditado no es una venta hasta que el principal recibe la notificación, y que la notificación se envía al reactivarla. La notificación se desactiva con `EDISON_WEBHOOK_HABILITADO=false` en el servidor de pagos, que solo lee esa variable al iniciar. Por eso son dos carpetas, con un reinicio de pagos en el medio:
+
+1. Crear `payments.env` con `EDISON_WEBHOOK_HABILITADO=false` y recrear pagos.
+2. Ejecutar **Webhook pausado**. Imprime `pausa_reserva_id` y `pausa_intento_id`.
+3. Borrar `payments.env` y recrear pagos.
+4. Ejecutar **Webhook reactivado** con esos dos valores.
+
+Los comandos están en [Ejecución completa desde cero](#ejecución-completa-desde-cero).
+
+**Webhook pausado**
+
+| Request | Resultado esperado |
+|---|---|
+| Login A, Reserva de A para pagar, Solicitar pago | Como en las otras carpetas |
+| Procesar como acreditado | `Accredited` por el precio reservado, notificación `Pending` |
+| La notificación sigue pendiente | Después de 15 s, más que el ciclo de envío, sigue `Accredited` y `Pending` |
+| La reserva sigue sin vender | `Confirmed` con "Pago pendiente" en el principal |
+| Otro pago con una clave nueva | 201 |
+| Procesar el otro pago | `AuthorizationDenied` con `ConflictingAttempt`: la reserva está bloqueada por el pago acreditado |
+
+**Webhook reactivado**
+
+| Request | Resultado esperado |
+|---|---|
+| Login A | 200 |
+| Pago entregado al principal | Espera la entrega: `Sold` y `Delivered` |
+| Reserva vendida en el principal | `Sold`, "Pago completado" |
+| Historial de la reserva | El intento vendido y el denegado con `ConflictingAttempt` |
+
+Si se ejecuta **Webhook reactivado** con la notificación todavía desactivada, la espera vence a los 45 s y los tests de venta fallan.
+
 ## Ejecución desde la terminal
 
 El [Postman CLI](https://learning.postman.com/docs/postman-cli/postman-cli-installation) ejecuta la colección sin abrir la app. Desde la raíz del repositorio:
@@ -175,6 +269,43 @@ postman collection run postman/collections/Edison \
   --env-var reserva_a_id=<id> --env-var "reserva_a_modelo=BYD Dolphin" \
   --env-var reserva_a_precio=28000 --env-var reserva_a_version=<versión>
 ```
+
+## Ejecución completa desde cero
+
+Desde la raíz del repositorio, con `EDISON_CARGAR_DATOS=true` en `server.env`. El primer comando borra la base y las estadísticas locales: el seed solo se carga sobre una base vacía.
+
+```bash
+docker compose down -v
+docker compose up -d
+# esperar unos 10 s a que se confirmen las reservas del seed
+
+# 1. Autenticación, catálogo, reservas y pagos (imprime los valores de R1)
+postman collection run postman/collections/Edison \
+  -e "postman/environments/Edison - local.environment.yaml" \
+  -i "Autenticación" -i "Catálogo y reservas" \
+  -i "Pago acreditado e idempotencia" -i "Pago rechazado y reintento" -i "Pagos inválidos"
+
+# 2. Precio vigente y precio reservado: cambiar el precio del modelo de R1 desde el cliente TCP
+#    y ejecutar la carpeta con los valores impresos (ver la sección anterior)
+
+# 3. Webhook pausado
+echo 'EDISON_WEBHOOK_HABILITADO=false' > payments.env
+docker compose up -d --force-recreate --no-deps payments
+postman collection run postman/collections/Edison \
+  -e "postman/environments/Edison - local.environment.yaml" \
+  -i "Webhook pausado"
+# imprime pausa_reserva_id y pausa_intento_id
+
+# 4. Webhook reactivado
+rm payments.env
+docker compose up -d --force-recreate --no-deps payments
+postman collection run postman/collections/Edison \
+  -e "postman/environments/Edison - local.environment.yaml" \
+  -i "Webhook reactivado" \
+  --env-var pausa_reserva_id=<id> --env-var pausa_intento_id=<id>
+```
+
+**Catálogo vacío** y **Token vencido** necesitan otra configuración del servidor y se ejecutan aparte, con sus pasos. La prueba **WebSocket** se hace desde la app.
 
 ## Sin credenciales en el repositorio
 

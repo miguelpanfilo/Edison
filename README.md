@@ -200,6 +200,13 @@ Cuando `EDISON_CARGAR_DATOS=true` y la base está vacía, el servidor inicia con
 - Tesla Model 3 — $42.000 — Stock: 3
 - Renault Kwid E-Tech — $23.000 — Stock: 2
 
+**Reservas** (se piden como desde el cliente TCP y se confirman solas a los `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS`):
+- `demo1`: Tesla Model 3, Renault Kwid E-Tech y BYD Dolphin
+- `demo2`: Tesla Model 3
+- `demo3`: ninguna
+
+Una vez confirmadas quedan disponibles 3 BYD Dolphin, 1 Tesla Model 3 y 1 Renault Kwid E-Tech. Son las reservas que usan los escenarios de la colección Postman (ver [`postman/README.md`](postman/README.md)).
+
 ---
 
 ## Configuración del cliente
