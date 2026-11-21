@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{principal_url}}/reservations/me"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt_sin_reservas}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      // El token queda en una variable local del request: no se guarda en el entorno.
+      pm.sendRequest({
+          url: pm.variables.get('principal_url') + '/auth/login',
+          method: 'POST',
+          header: { 'Content-Type': 'application/json' },
+          body: { mode: 'raw', raw: JSON.stringify({ username: pm.variables.get('usuario_sin_reservas'), password: pm.variables.get('password_sin_reservas') }) }
+      }, (err, res) => pm.variables.set('jwt_sin_reservas', !err && res.code === 200 ? res.json().token : ''));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Obtuvo el token del usuario sin reservas', () => pm.expect(pm.variables.get('jwt_sin_reservas')).to.be.a('string').and.not.empty);
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      pm.test('Devuelve una lista vacía', () => pm.expect(pm.response.json()).to.eql([]));
+    language: text/javascript
+order: 7000

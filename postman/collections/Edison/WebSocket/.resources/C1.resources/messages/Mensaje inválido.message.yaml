@@ -1,0 +1,4 @@
+$kind: websocket-message
+content: '{"type":"hola"}'
+contentType: text
+order: 2000

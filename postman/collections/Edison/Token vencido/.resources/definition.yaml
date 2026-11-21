@@ -1,0 +1,3 @@
+$kind: collection
+description: Requiere iniciar el servidor principal con EDISON_JWT_DURACION_MINUTOS=0. No forma parte de la ejecución normal.
+order: 5000

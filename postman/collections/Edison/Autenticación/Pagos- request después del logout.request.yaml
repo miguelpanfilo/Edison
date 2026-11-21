@@ -1,0 +1,20 @@
+$kind: http-request
+name: "Pagos: request después del logout"
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "00000000-0000-0000-0000-000000000000",
+      "requestKey": "postman-autenticacion"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('El request salió sin Authorization', () => pm.expect(pm.request.headers.has('Authorization')).to.be.false);
+      pm.test('Responde 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 9000

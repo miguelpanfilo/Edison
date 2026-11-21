@@ -1,0 +1,6 @@
+$kind: websocket-request
+url: ws://localhost:5001/ws/catalog
+headers:
+  Authorization: Bearer {{jwt}}
+messages: ./.resources/C2.resources/messages
+order: 2000
