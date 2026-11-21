@@ -195,14 +195,12 @@ Necesita una reserva confirmada de B (la del seed) y una reserva vendida de A, q
 | Login A, Login B | 200 |
 | Reserva de B | Una reserva confirmada de B con pago pendiente |
 | Reserva vendida de A | Una reserva `Sold` de A |
-| A pide el pago de la reserva de B | 201: pagos registra la solicitud, porque no conoce a los dueños de las reservas |
-| Procesar el pago de la reserva ajena | `AuthorizationDenied` con `ReservationNotFound`: sin importe ni notificación |
-| B no ve el intento de A | El historial de B no lo incluye |
-| B no puede consultar el intento de A | 404 |
+| A pide el pago de la reserva de B | 404 `not_found`: pagos le pregunta al principal antes de registrar la solicitud, y una reserva ajena se responde igual que una inexistente |
+| A no tiene intentos sobre la reserva de B | El historial de A sobre esa reserva no tiene la clave enviada: no se registró nada |
 | La reserva de B sigue elegible | `Confirmed` con "Pago pendiente" |
-| Pedir el pago de una reserva vendida | 201 |
-| Procesar con un resultado inválido | 422 `invalid_data` |
-| Procesar el pago de la reserva vendida | `AuthorizationDenied` con `AlreadySold`, sin importe |
+| Pedir el pago de una reserva vendida | 409 `not_eligible`, "La reserva ya fue vendida." |
+| La reserva vendida conserva solo su pago | El historial no tiene la clave enviada y conserva el intento `Sold` |
+| Procesar con un resultado inválido | 422 `invalid_data`, sobre el intento vendido: el resultado se valida antes de mirar el intento |
 
 Una reserva pendiente no se puede preparar de forma reproducible, porque el principal la confirma sola a los 10 s. La reserva bloqueada por otro pago en curso se prueba en **Webhook pausado**.
 
@@ -225,8 +223,7 @@ Los comandos están en [Ejecución completa desde cero](#ejecución-completa-des
 | Procesar como acreditado | `Accredited` por el precio reservado, notificación `Pending` |
 | La notificación sigue pendiente | Después de 15 s, más que el ciclo de envío, sigue `Accredited` y `Pending` |
 | La reserva sigue sin vender | `Confirmed` con "Pago pendiente" en el principal |
-| Otro pago con una clave nueva | 201 |
-| Procesar el otro pago | `AuthorizationDenied` con `ConflictingAttempt`: la reserva está bloqueada por el pago acreditado |
+| Otro pago con una clave nueva | 409 `not_eligible`: la reserva está bloqueada por el pago acreditado y no se registra otro intento |
 
 **Webhook reactivado**
 
@@ -235,7 +232,7 @@ Los comandos están en [Ejecución completa desde cero](#ejecución-completa-des
 | Login A | 200 |
 | Pago entregado al principal | Espera la entrega: `Sold` y `Delivered` |
 | Reserva vendida en el principal | `Sold`, "Pago completado" |
-| Historial de la reserva | El intento vendido y el denegado con `ConflictingAttempt` |
+| Historial de la reserva | Solo el intento vendido |
 
 Si se ejecuta **Webhook reactivado** con la notificación todavía desactivada, la espera vence a los 45 s y los tests de venta fallan.
 

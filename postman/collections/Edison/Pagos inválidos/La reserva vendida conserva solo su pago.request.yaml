@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{pagos_url}}/reservations/{{vendida_reserva_id}}/payments"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intentos = pm.response.json();
+      pm.test('No quedó ningún intento con la clave enviada', () =>
+          pm.expect(intentos.map(i => i.requestKey)).to.not.include(pm.environment.get('vendida_clave')));
+      const vendido = intentos.find(i => i.state === 'Sold');
+      pm.test('Tiene el pago que la vendió', () => pm.expect(vendido).to.be.an('object'));
+      if (vendido) pm.environment.set('vendida_intento_id', vendido.attemptId);
+    language: text/javascript
+order: 10500

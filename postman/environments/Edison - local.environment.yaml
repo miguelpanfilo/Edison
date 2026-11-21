@@ -68,8 +68,6 @@ values:
     value: ''
   - key: ajena_clave
     value: ''
-  - key: ajena_intento_id
-    value: ''
   - key: vendida_reserva_id
     value: ''
   - key: vendida_clave
@@ -85,6 +83,4 @@ values:
   - key: pausa_intento_id
     value: ''
   - key: pausa_otra_clave
-    value: ''
-  - key: pausa_otro_intento_id
     value: ''

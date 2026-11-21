@@ -1,15 +1,11 @@
 $kind: http-request
 url: "{{pagos_url}}/reservations/{{ajena_reserva_id}}/payments"
 method: GET
-auth:
-  type: bearer
-  credentials:
-    token: "{{jwt_b}}"
 scripts:
   - type: afterResponse
     code: |-
       pm.test('Responde 200', () => pm.response.to.have.status(200));
-      pm.test('El historial de B no incluye el intento de A', () =>
-          pm.expect(pm.response.json().map(i => i.attemptId)).to.not.include(pm.environment.get('ajena_intento_id')));
+      pm.test('No quedó ningún intento con la clave enviada', () =>
+          pm.expect(pm.response.json().map(i => i.requestKey)).to.not.include(pm.environment.get('ajena_clave')));
     language: text/javascript
 order: 7000
