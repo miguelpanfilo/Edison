@@ -1,0 +1,25 @@
+$kind: http-request
+description: "Pagos le pregunta al principal si la reserva admite un pago antes de registrar la solicitud. Una reserva de otro usuario se responde igual que una que no existe."
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "{{ajena_reserva_id}}",
+      "requestKey": "{{ajena_clave}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Una operación nueva lleva una clave nueva; los requests de repetición reutilizan la guardada.
+      pm.environment.set('ajena_clave', pm.variables.replaceIn('{{$guid}}'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 404 y no registra la solicitud', () => pm.response.to.have.status(404));
+      pm.test('Informa que la reserva no existe', () => pm.expect(pm.response.json().code).to.eql('not_found'));
+    language: text/javascript
+order: 5000

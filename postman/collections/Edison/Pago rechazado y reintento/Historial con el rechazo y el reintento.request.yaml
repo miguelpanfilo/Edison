@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{pagos_url}}/reservations/{{rechazo_reserva_id}}/payments"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intentos = pm.response.json();
+      const precio = Number(pm.environment.get('rechazo_reserva_precio'));
+      const rechazado = intentos.find(i => i.attemptId === pm.environment.get('rechazo_intento_id'));
+      const reintento = intentos.find(i => i.attemptId === pm.environment.get('reintento_intento_id'));
+      pm.test('Tiene los dos intentos', () => pm.expect(intentos).to.have.lengthOf(2));
+      pm.test('Conserva el intento rechazado con el precio reservado', () => {
+          pm.expect(rechazado.state).to.eql('Rejected');
+          pm.expect(rechazado.authorizedAmount).to.eql(precio);
+      });
+      pm.test('El reintento está vendido, con el mismo precio', () => {
+          pm.expect(reintento.state).to.eql('Sold');
+          pm.expect(reintento.authorizedAmount).to.eql(precio);
+      });
+    language: text/javascript
+order: 10000

@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{principal_url}}/reservations/me"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt_b}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+
+      // La lista viene de la más nueva a la más vieja.
+      const reserva = pm.response.json().find(r => r.state === 'Confirmed' && r.paymentCondition === 'Pago pendiente');
+      pm.test('B tiene una reserva confirmada con pago pendiente', () =>
+          pm.expect(reserva, 'Reservar desde el cliente TCP y esperar la confirmación').to.be.an('object'));
+      if (!reserva) return;
+
+      pm.environment.set('ajena_reserva_id', reserva.id);
+      pm.environment.set('ajena_reserva_precio', String(reserva.reservedPrice));
+    language: text/javascript
+order: 3000

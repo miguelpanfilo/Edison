@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{pagos_url}}/payments/{{rechazo_intento_id}}"
+method: GET
+scripts:
+  - type: beforeRequest
+    code: |-
+      // El servicio de pagos completa esto en segundo plano: se consulta cada 2 s, hasta 45 s.
+      const url = `${pm.variables.get('pagos_url')}/payments/${pm.environment.get('rechazo_intento_id')}`;
+      const inicio = Date.now();
+      let consultas = 0;
+      const consultar = () => pm.sendRequest({ url, header: { Authorization: `Bearer ${pm.environment.get('jwt')}` } }, (err, res) => {
+          consultas++;
+          const listo = !err && res.code === 200 && res.json().release === 'Completed';
+          if (!listo && Date.now() - inicio < 45000) return setTimeout(consultar, 2000);
+          console.log(`release=${listo ? 'Completed' : 'sin cambio'} tras ${consultas} consultas en ${Math.round((Date.now() - inicio) / 1000)} s`);
+      });
+      consultar();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('Sigue rechazado y la reserva se liberó', () => {
+          pm.expect(intento.state).to.eql('Rejected');
+          pm.expect(intento.release).to.eql('Completed');
+      });
+    language: text/javascript
+order: 5000

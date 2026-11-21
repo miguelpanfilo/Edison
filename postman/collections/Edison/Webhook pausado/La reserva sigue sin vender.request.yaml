@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{principal_url}}/reservations/me"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const reserva = pm.response.json().find(r => r.id === pm.environment.get('pausa_reserva_id'));
+      pm.test('El principal no registró la venta', () => {
+          pm.expect(reserva.state).to.eql('Confirmed');
+          pm.expect(reserva.paymentCondition).to.eql('Pago pendiente');
+      });
+    language: text/javascript
+order: 6000

@@ -31,13 +31,6 @@ public class TcpServer
 
         IOutboxRepository outboxRepository = new OutboxRepository(db);
         VehicleRepository vehicleRepository = new VehicleRepository(db, outboxRepository);
-        if (loadSampleData)
-        {
-            bool loaded = await SampleDataSeeder.LoadAsync(db, userRepository, vehicleRepository);
-            Console.WriteLine(loaded
-                ? "Datos de prueba cargados: demo1, demo2, demo3 y tres modelos."
-                : "Carga de datos de prueba omitida: la base ya contiene datos.");
-        }
         IImageStorage imageStorage = new ImageStorage(imagesFolder);
         IVehicleService vehicleService = new VehicleService(vehicleRepository, imageStorage, _catalogNotifier);
 
@@ -45,6 +38,13 @@ public class TcpServer
         var receiptService = new ReceiptService(ServerConfig.ReceiptsFolder);
         var reservationService = new ReservationService(vehicleRepository, reservationRepository,
             ServerConfig.ReservationConfirmationSeconds, receiptService, _catalogNotifier);
+        if (loadSampleData)
+        {
+            bool loaded = await SampleDataSeeder.LoadAsync(db, userRepository, vehicleRepository, reservationService);
+            Console.WriteLine(loaded
+                ? "Datos de prueba cargados: demo1, demo2, demo3, tres modelos y cuatro reservas."
+                : "Carga de datos de prueba omitida: la base ya contiene datos.");
+        }
 
         ISaleRepository saleRepository = new SaleRepository(db, outboxRepository);
         ISaleService saleService = new SaleService(saleRepository);

@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "{{vendida_reserva_id}}",
+      "requestKey": "{{vendida_clave}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Una operación nueva lleva una clave nueva; los requests de repetición reutilizan la guardada.
+      pm.environment.set('vendida_clave', pm.variables.replaceIn('{{$guid}}'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 409 y no registra la solicitud', () => pm.response.to.have.status(409));
+      pm.test('Informa que la reserva ya fue vendida', () => {
+          const error = pm.response.json();
+          pm.expect(error.code).to.eql('not_eligible');
+          pm.expect(error.message).to.include('vendida');
+      });
+    language: text/javascript
+order: 10000

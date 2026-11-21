@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{pagos_url}}/payments/{{pago_intento_id}}/process"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "outcome": "rejected"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('El resultado ya registrado no cambia', () => {
+          pm.expect(intento.state).to.be.oneOf(['Accredited', 'Sold']);
+          pm.expect(intento.authorizedAmount).to.eql(Number(pm.environment.get('pago_reserva_precio')));
+      });
+    language: text/javascript
+order: 7000

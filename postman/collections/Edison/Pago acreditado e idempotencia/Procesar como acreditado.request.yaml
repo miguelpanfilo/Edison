@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{pagos_url}}/payments/{{pago_intento_id}}/process"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "outcome": "accredited"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('Resultado definitivo: acreditado y procesado', () => {
+          pm.expect(intento.state).to.eql('Accredited');
+          pm.expect(intento.processing).to.eql('Completed');
+          pm.expect(intento.processedAt).to.be.a('string');
+      });
+      pm.test('El importe autorizado es el precio reservado, no el enviado', () =>
+          pm.expect(intento.authorizedAmount).to.eql(Number(pm.environment.get('pago_reserva_precio'))));
+      pm.test('Acreditado no es venta: la notificación al principal está pendiente', () =>
+          pm.expect(intento.notification).to.eql('Pending'));
+      pm.environment.set('pago_procesado', intento.processedAt);
+    language: text/javascript
+order: 6000

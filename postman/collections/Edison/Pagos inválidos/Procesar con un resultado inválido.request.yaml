@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{pagos_url}}/payments/{{vendida_intento_id}}/process"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "outcome": "maybe"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 422', () => pm.response.to.have.status(422));
+      pm.test('Informa el dato inválido', () => pm.expect(pm.response.json().code).to.eql('invalid_data'));
+    language: text/javascript
+order: 11000

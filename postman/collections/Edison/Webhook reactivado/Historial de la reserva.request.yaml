@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{pagos_url}}/reservations/{{pausa_reserva_id}}/payments"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intentos = pm.response.json();
+      const vendido = intentos.find(i => i.attemptId === pm.environment.get('pausa_intento_id'));
+      pm.test('Tiene solo el intento vendido: el pago pedido mientras estaba bloqueada no se registró', () => {
+          pm.expect(intentos).to.have.lengthOf(1);
+          pm.expect(vendido.state).to.eql('Sold');
+      });
+    language: text/javascript
+order: 4000
