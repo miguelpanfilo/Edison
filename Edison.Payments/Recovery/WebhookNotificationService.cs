@@ -79,7 +79,7 @@ public class WebhookNotificationService : BackgroundService
             }
 
             int status = (int)response.StatusCode;
-            if (status >= 500)
+            if (status >= 500 || status == 401)
             {
                 TimeSpan delay = CalculateBackoff(notification.Attempts);
                 await _repository.UpdateWebhookAttemptAsync(notification.ActionId, DateTime.Now.Add(delay));

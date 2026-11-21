@@ -79,6 +79,29 @@ public class AuthorizationRepository : IAuthorizationRepository
         }
     }
 
+    public async Task<AuthorizationResult> CheckEligibilityAsync(Guid reservationId, string username)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        ReservationDto? reservation = await ReadReservationAsync(conn, reservationId);
+        if (reservation is null ||
+            !string.Equals(reservation.RequestingUsername, username, StringComparison.OrdinalIgnoreCase))
+            return new AuthorizationResult(AuthorizationResultCode.ReservationNotFound);
+
+        if (reservation.State == ReservationState.Sold)
+            return new AuthorizationResult(AuthorizationResultCode.AlreadySold);
+
+        if (reservation.State != ReservationState.Confirmed)
+            return new AuthorizationResult(AuthorizationResultCode.InvalidState);
+
+        if (reservation.ReservedPrice is null)
+            return new AuthorizationResult(AuthorizationResultCode.AmountNotAvailable);
+
+        if (await HasActiveAttemptAsync(conn, reservationId))
+            return new AuthorizationResult(AuthorizationResultCode.ConflictingAttempt);
+
+        return new AuthorizationResult(AuthorizationResultCode.Eligible, reservation.ReservedPrice.Value);
+    }
+
     public async Task<AuthorizedAttemptDto?> GetByAttemptIdAsync(Guid attemptId)
     {
         await using MySqlConnection conn = await _db.OpenAsync();
@@ -155,6 +178,14 @@ public class AuthorizationRepository : IAuthorizationRepository
             reader.GetString("RequestingUsername"),
             reader.GetInt32("AuthorizedAmount"),
             reader.GetDateTime("AuthorizedAt"));
+    }
+
+    private static async Task<bool> HasActiveAttemptAsync(MySqlConnection conn, Guid reservationId)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM ActiveAttempts WHERE ReservationId = @id LIMIT 1";
+        cmd.Parameters.AddWithValue("@id", reservationId.ToString());
+        return await cmd.ExecuteScalarAsync() is not null;
     }
 
     private static async Task<ReservationDto?> ReadReservationAsync(MySqlConnection conn, Guid reservationId)
