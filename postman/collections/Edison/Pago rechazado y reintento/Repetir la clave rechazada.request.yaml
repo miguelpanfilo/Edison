@@ -1,0 +1,24 @@
+$kind: http-request
+description: "Repetir la clave de una operación terminada devuelve ese mismo intento: para pagar de nuevo hace falta una clave nueva."
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "{{rechazo_reserva_id}}",
+      "requestKey": "{{rechazo_clave}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('Devuelve el intento rechazado, sin crear otro', () => {
+          pm.expect(intento.attemptId).to.eql(pm.environment.get('rechazo_intento_id'));
+          pm.expect(intento.state).to.eql('Rejected');
+      });
+    language: text/javascript
+order: 7000

@@ -40,6 +40,7 @@ public static class Format
     {
         "Pending" => "aviso al servidor principal pendiente",
         "Delivered" => "venta notificada al servidor principal",
+        "Failed" => "el servidor principal rechazó el aviso",
         _ => notification
     };
 

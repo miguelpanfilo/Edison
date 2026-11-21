@@ -1,0 +1,21 @@
+$kind: http-request
+name: "Pagos: acepta el JWT del principal"
+description: "Envía una reserva vacía a propósito: el 422 demuestra que pagos aceptó el JWT sin registrar ninguna solicitud de pago."
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "00000000-0000-0000-0000-000000000000",
+      "requestKey": "postman-autenticacion"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Supera la autenticación y rechaza el dato inválido con 422', () => pm.response.to.have.status(422));
+      pm.test('Informa el motivo', () => pm.expect(pm.response.json().code).to.eql('invalid_data'));
+    language: text/javascript
+order: 7000

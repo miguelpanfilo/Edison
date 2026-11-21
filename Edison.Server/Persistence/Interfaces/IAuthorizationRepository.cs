@@ -6,6 +6,7 @@ public interface IAuthorizationRepository
     Task<AuthorizedAttemptDto?> GetByAttemptIdAsync(Guid attemptId);
     Task<AuthorizedAttemptDto?> GetActiveAttemptByIdAsync(Guid attemptId);
     Task<ReleaseResult> ReleaseAttemptAsync(Guid attemptId, Guid reservationId);
+    Task<AuthorizationResult> CheckEligibilityAsync(Guid reservationId, string username);
 }
 
 public record AuthorizedAttemptDto(
@@ -24,7 +25,8 @@ public enum AuthorizationResultCode
     InvalidState,
     AmountNotAvailable,
     ConflictingAttempt,
-    AlreadySold
+    AlreadySold,
+    Eligible
 }
 
 public record AuthorizationResult(AuthorizationResultCode Code, int AuthorizedAmount = 0);

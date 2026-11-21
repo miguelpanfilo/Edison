@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{pagos_url}}/payments/{{rechazo_intento_id}}/process"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "outcome": "rejected"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('Resultado definitivo: rechazado', () => {
+          pm.expect(intento.state).to.eql('Rejected');
+          pm.expect(intento.processing).to.eql('Completed');
+      });
+      pm.test('Registra el precio reservado como importe autorizado', () =>
+          pm.expect(intento.authorizedAmount).to.eql(Number(pm.environment.get('rechazo_reserva_precio'))));
+      pm.test('Sin notificación de venta; la liberación de la reserva queda pendiente', () => {
+          pm.expect(intento.notification).to.be.null;
+          pm.expect(intento.release).to.eql('Pending');
+      });
+    language: text/javascript
+order: 4000

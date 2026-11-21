@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{pagos_url}}/reservations/{{pago_reserva_id}}/payments"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intentos = pm.response.json();
+      pm.test('Un solo intento, pese a las solicitudes repetidas', () => {
+          pm.expect(intentos).to.have.lengthOf(1);
+          pm.expect(intentos[0].attemptId).to.eql(pm.environment.get('pago_intento_id'));
+      });
+      pm.test('Vendido por el precio reservado', () => {
+          pm.expect(intentos[0].state).to.eql('Sold');
+          pm.expect(intentos[0].authorizedAmount).to.eql(Number(pm.environment.get('pago_reserva_precio')));
+      });
+    language: text/javascript
+order: 10000

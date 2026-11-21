@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "{{$guid}}",
+      "requestKey": "{{pago_clave}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 409', () => pm.response.to.have.status(409));
+      pm.test('Informa el conflicto de clave', () => pm.expect(pm.response.json().code).to.eql('conflict'));
+    language: text/javascript
+order: 5000

@@ -50,6 +50,7 @@ builder.Services.AddSingleton(new PaymentsGrpcClient(PaymentsConfig.PrincipalGrp
 builder.Services.AddSingleton<PaymentProcessor>();
 builder.Services.AddHostedService<PendingAttemptsRecoveryService>();
 builder.Services.AddHostedService<PendingReleasesService>();
+builder.Services.AddHostedService<WebhookNotificationService>();
 
 WebApplication app = builder.Build();
 app.UseAuthentication();
@@ -57,6 +58,7 @@ app.UseAuthorization();
 
 IPaymentRepository paymentRepo = app.Services.GetRequiredService<IPaymentRepository>();
 PaymentProcessor paymentProcessor = app.Services.GetRequiredService<PaymentProcessor>();
+PaymentsGrpcClient principalClient = app.Services.GetRequiredService<PaymentsGrpcClient>();
 
 app.MapPost("/payments", async (PaymentRequest req, HttpContext ctx) =>
 {
@@ -66,6 +68,30 @@ app.MapPost("/payments", async (PaymentRequest req, HttpContext ctx) =>
 
     if (req.ReservationId == Guid.Empty || string.IsNullOrWhiteSpace(req.RequestKey) || req.RequestKey.Length > 100)
         return Results.Json(new ErrorResponse("invalid_data", "Datos de entrada inválidos: reservationId requerido, requestKey requerido y de hasta 100 caracteres."), statusCode: 422);
+
+    PaymentAttemptDto? existing = await paymentRepo.GetByRequestKeyAsync(username, req.RequestKey);
+    if (existing is not null)
+        return existing.ReservationId == req.ReservationId
+            ? Results.Ok(ToResponse(existing))
+            : Results.Json(new ErrorResponse("conflict", "Ya existe una solicitud diferente para esta clave."), statusCode: 409);
+
+    EligibilityResult eligibility;
+    try
+    {
+        eligibility = await principalClient.CheckEligibilityAsync(req.ReservationId, username);
+    }
+    catch (RpcException ex)
+    {
+        Console.Error.WriteLine($"Error al llamar al principal por gRPC: {ex.StatusCode} - {ex.Status.Detail}");
+        return ex.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded
+            ? Results.Json(new ErrorResponse("temporary_failure", "Error temporal al contactar al principal, reintente más tarde."), statusCode: 503)
+            : Results.Json(new ErrorResponse("internal_error", "No se pudo registrar el pago por un error interno."), statusCode: 500);
+    }
+
+    if (!eligibility.Eligible)
+        return eligibility.Code == "ReservationNotFound"
+            ? Results.Json(new ErrorResponse("not_found", eligibility.Message), statusCode: 404)
+            : Results.Json(new ErrorResponse("not_eligible", eligibility.Message), statusCode: 409);
 
     Guid attemptId = Guid.NewGuid();
     CreateAttemptResult result = await paymentRepo.CreateAsync(attemptId, req.RequestKey, req.ReservationId, username);
@@ -167,9 +193,12 @@ static object ToResponse(PaymentAttemptDto attempt) => new
         : "InProgress",
     authorizedAmount = attempt.AuthorizedAmount,
     denialCode = attempt.DenialCode,
-    notification = attempt.State is PaymentState.Accredited or PaymentState.Sold
-        ? (attempt.PendingAction == PendingActionType.Webhook ? "Pending" : "Delivered")
-        : null,
+    notification = attempt.State switch
+    {
+        PaymentState.Sold => "Delivered",
+        PaymentState.Accredited => attempt.PendingAction == PendingActionType.Webhook ? "Pending" : "Failed",
+        _ => null
+    },
     release = attempt.State == PaymentState.Rejected
         ? (attempt.PendingAction == PendingActionType.Release ? "Pending" : "Completed")
         : null,

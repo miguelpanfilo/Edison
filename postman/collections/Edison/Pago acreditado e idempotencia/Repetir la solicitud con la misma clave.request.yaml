@@ -1,0 +1,23 @@
+$kind: http-request
+description: "Simula un reintento tras una respuesta perdida: misma reserva y misma requestKey."
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "{{pago_reserva_id}}",
+      "requestKey": "{{pago_clave}}",
+      "amount": 1
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200, no 201: no crea otro intento', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('Devuelve el mismo intento', () => pm.expect(intento.attemptId).to.eql(pm.environment.get('pago_intento_id')));
+      pm.test('Sigue pendiente', () => pm.expect(intento.state).to.eql('Pending'));
+    language: text/javascript
+order: 4000

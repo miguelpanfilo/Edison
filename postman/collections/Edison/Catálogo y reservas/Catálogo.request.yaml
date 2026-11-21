@@ -1,0 +1,39 @@
+$kind: http-request
+url: "{{principal_url}}/catalog"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+
+      const items = pm.response.json();
+      pm.test('Devuelve una lista con modelos', () => pm.expect(items).to.be.an('array').that.is.not.empty);
+      pm.test('Cada modelo tiene nombre, precio, unidades disponibles y versión', () => {
+          items.forEach(i => {
+              pm.expect(i.modelName, 'modelName').to.be.a('string').and.not.empty;
+              pm.expect(i.price, `price de ${i.modelName}`).to.be.a('number').and.above(0);
+              pm.expect(Number.isInteger(i.availableUnits) && i.availableUnits >= 0, `availableUnits de ${i.modelName}`).to.be.true;
+              pm.expect(Number.isInteger(i.version) && i.version >= 1, `version de ${i.modelName}`).to.be.true;
+          });
+      });
+      pm.test('No repite modelos', () => pm.expect(new Set(items.map(i => i.modelName)).size).to.eql(items.length));
+
+      // Regla de versiones: un dato se aplica solo si su versión es mayor que la última conocida para ese modelo.
+      const conocidas = JSON.parse(pm.environment.get('catalogo_versiones') || '{}');
+      const anteriores = [];
+      const distintas = [];
+      items.forEach(i => {
+          const previa = conocidas[i.modelName];
+          if (!previa || i.version > previa.version) {
+              conocidas[i.modelName] = { version: i.version, price: i.price, availableUnits: i.availableUnits };
+          } else if (i.version < previa.version) {
+              anteriores.push(`${i.modelName}: v${i.version} es anterior a v${previa.version}`);
+          } else if (i.price !== previa.price || i.availableUnits !== previa.availableUnits) {
+              distintas.push(i.modelName);
+          }
+      });
+      pm.test('Ninguna versión es anterior a la ya conocida', () => pm.expect(anteriores).to.be.empty);
+      pm.test('A igual versión, iguales precio y unidades', () => pm.expect(distintas).to.be.empty);
+      pm.environment.set('catalogo_versiones', JSON.stringify(conocidas));
+    language: text/javascript
+order: 4000

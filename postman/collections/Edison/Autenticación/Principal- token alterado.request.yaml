@@ -1,0 +1,23 @@
+$kind: http-request
+name: "Principal: token alterado"
+url: "{{principal_url}}/auth/me"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt_alterado}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      const partes = (pm.environment.get('jwt') || '').split('.');
+      if (partes.length === 3) {
+          partes[2] = (partes[2][0] === 'A' ? 'B' : 'A') + partes[2].slice(1);
+      }
+      pm.variables.set('jwt_alterado', partes.join('.'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Hay un token guardado para alterar', () => pm.expect(pm.environment.get('jwt')).to.be.a('string').and.not.empty);
+      pm.test('Responde 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 5000

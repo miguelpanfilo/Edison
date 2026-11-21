@@ -61,7 +61,7 @@ public class AuthorizationRepository : IAuthorizationRepository
 
         try
         {
-            await InsertAttemptAsync(conn, tx, attemptId, reservationId, username, reservation.ReservedPrice.Value, DateTime.Now);
+            await InsertAttemptAsync(conn, tx, attemptId, reservationId, username, reservation.ReservedPrice.Value, Now());
             await tx.CommitAsync();
             return new AuthorizationResult(AuthorizationResultCode.Authorized, reservation.ReservedPrice.Value);
         }
@@ -77,6 +77,29 @@ public class AuthorizationRepository : IAuthorizationRepository
                 return new AuthorizationResult(AuthorizationResultCode.ConflictingAttempt);
             return new AuthorizationResult(AuthorizationResultCode.AlreadyAuthorized, saved.AuthorizedAmount);
         }
+    }
+
+    public async Task<AuthorizationResult> CheckEligibilityAsync(Guid reservationId, string username)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        ReservationDto? reservation = await ReadReservationAsync(conn, reservationId);
+        if (reservation is null ||
+            !string.Equals(reservation.RequestingUsername, username, StringComparison.OrdinalIgnoreCase))
+            return new AuthorizationResult(AuthorizationResultCode.ReservationNotFound);
+
+        if (reservation.State == ReservationState.Sold)
+            return new AuthorizationResult(AuthorizationResultCode.AlreadySold);
+
+        if (reservation.State != ReservationState.Confirmed)
+            return new AuthorizationResult(AuthorizationResultCode.InvalidState);
+
+        if (reservation.ReservedPrice is null)
+            return new AuthorizationResult(AuthorizationResultCode.AmountNotAvailable);
+
+        if (await HasActiveAttemptAsync(conn, reservationId))
+            return new AuthorizationResult(AuthorizationResultCode.ConflictingAttempt);
+
+        return new AuthorizationResult(AuthorizationResultCode.Eligible, reservation.ReservedPrice.Value);
     }
 
     public async Task<AuthorizedAttemptDto?> GetByAttemptIdAsync(Guid attemptId)
@@ -157,6 +180,14 @@ public class AuthorizationRepository : IAuthorizationRepository
             reader.GetDateTime("AuthorizedAt"));
     }
 
+    private static async Task<bool> HasActiveAttemptAsync(MySqlConnection conn, Guid reservationId)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM ActiveAttempts WHERE ReservationId = @id LIMIT 1";
+        cmd.Parameters.AddWithValue("@id", reservationId.ToString());
+        return await cmd.ExecuteScalarAsync() is not null;
+    }
+
     private static async Task<ReservationDto?> ReadReservationAsync(MySqlConnection conn, Guid reservationId)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
@@ -201,6 +232,12 @@ public class AuthorizationRepository : IAuthorizationRepository
             LastUpdateDate = reader.GetDateTime("LastUpdateDate"),
             ReservedPrice = reader.IsDBNull(reader.GetOrdinal("ReservedPrice")) ? null : reader.GetInt32("ReservedPrice")
         }, reader.GetInt64("Version"));
+    }
+
+    private static DateTime Now()
+    {
+        DateTime now = DateTime.Now;
+        return new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond);
     }
 
     private static async Task InsertAttemptAsync(MySqlConnection conn, MySqlTransaction tx,

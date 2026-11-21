@@ -1,0 +1,3 @@
+$kind: collection
+description: Login, propagación del JWT, rechazos y logout local. Se ejecuta en orden con la configuración normal del servidor.
+order: 1000

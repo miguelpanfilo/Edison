@@ -7,6 +7,7 @@ package payments;
 service Payments {
     rpc InitiatePayment(InitiatePaymentRequest) returns (InitiatePaymentResponse);
     rpc ReleaseAttempt(ReleaseAttemptRequest) returns (ReleaseAttemptResponse);
+    rpc CheckEligibility(CheckEligibilityRequest) returns (CheckEligibilityResponse);
 }
 
 message InitiatePaymentRequest {
@@ -31,4 +32,16 @@ message ReleaseAttemptResponse {
     bool released = 1;
     string code = 2;
     string message = 3;
+}
+
+message CheckEligibilityRequest {
+    string reservation_id = 1;
+    string username = 2;
+}
+
+message CheckEligibilityResponse {
+    bool eligible = 1;
+    string code = 2;
+    int32 amount = 3;
+    string message = 4;
 }
