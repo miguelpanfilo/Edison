@@ -11,6 +11,9 @@ public static class PaymentsConfig
     public static readonly string JwtAudience;
     public static readonly string PrincipalGrpcUrl;
     public static readonly string InternalApiKey;
+    public static readonly string WebhookUrl;
+    public static readonly bool WebhookEnabled;
+    public static readonly int WebhookMaxDelaySeconds;
 
     static PaymentsConfig()
     {
@@ -21,6 +24,9 @@ public static class PaymentsConfig
         JwtAudience = ReadString("EDISON_JWT_DESTINATARIO", "edison");
         PrincipalGrpcUrl = ReadRequired("EDISON_PRINCIPAL_GRPC");
         InternalApiKey = ReadRequired("EDISON_CLAVE_INTERNA");
+        WebhookUrl = ReadRequired("EDISON_WEBHOOK_URL");
+        WebhookEnabled = ReadBool("EDISON_WEBHOOK_HABILITADO", true);
+        WebhookMaxDelaySeconds = ReadInt("EDISON_WEBHOOK_RETARDO_MAX_SEGUNDOS", 300);
         if (JwtSigningKey.Length < 32)
         {
             Console.Error.WriteLine("Error: EDISON_JWT_CLAVE debe tener al menos 32 caracteres.");
@@ -56,6 +62,13 @@ public static class PaymentsConfig
     {
         string? value = Environment.GetEnvironmentVariable(variable);
         return int.TryParse(value, out int result) ? result : defaultValue;
+    }
+
+    private static bool ReadBool(string variable, bool defaultValue)
+    {
+        string? value = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrWhiteSpace(value)) return defaultValue;
+        return value.Trim().ToLowerInvariant() is "true" or "1" or "yes";
     }
 
     private static string ReadString(string variable, string defaultValue)

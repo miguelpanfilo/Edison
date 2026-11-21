@@ -1,0 +1,3 @@
+ALTER TABLE PendingPaymentActions
+  ADD COLUMN Attempts INT NOT NULL DEFAULT 0,
+  ADD COLUMN NextAttemptAt DATETIME NULL;

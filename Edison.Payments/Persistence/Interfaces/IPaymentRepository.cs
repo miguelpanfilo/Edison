@@ -11,6 +11,9 @@ public interface IPaymentRepository
     Task<IEnumerable<PaymentAttemptDto>> GetPendingWithChosenOutcomeAsync();
     Task<IEnumerable<PendingReleaseDto>> GetPendingReleasesAsync();
     Task DeletePendingActionAsync(Guid actionId);
+    Task<IEnumerable<PendingWebhookDto>> GetPendingWebhooksAsync();
+    Task UpdateWebhookAttemptAsync(Guid actionId, DateTime nextAttemptAt);
+    Task MarkAsSoldAndDeletePendingActionAsync(Guid attemptId, Guid actionId);
 }
 
 public enum ProcessAttemptResultCode
@@ -66,3 +69,5 @@ public enum CreateAttemptResultCode
 public record CreateAttemptResult(CreateAttemptResultCode Code, PaymentAttemptDto? Attempt);
 
 public record PendingReleaseDto(Guid ActionId, Guid AttemptId, Guid ReservationId);
+
+public record PendingWebhookDto(Guid ActionId, Guid AttemptId, Guid ReservationId, int Amount, DateTime SoldAt, int Attempts);
