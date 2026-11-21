@@ -750,7 +750,12 @@ Docker Compose usa `payments.env.variables` (+ `payments.env`), con los mismos v
 { "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31" }
 ```
 
-El intento se guarda en estado `Pending` antes de cualquier autorización remota. La respuesta tiene el formato descripto en [Consultar pagos](#consultar-pagos):
+Antes de crear el intento, el servicio:
+
+1. Busca la `requestKey` del usuario. Si ya existe, responde con ese intento (o `409` si era de otra reserva) sin consultar al principal, así un reintento devuelve lo mismo aunque la reserva haya cambiado de estado.
+2. Le pregunta al principal por gRPC (`CheckEligibility`, solo lectura) si la reserva admite un pago: que exista, sea del usuario del token, esté confirmada, tenga importe reservado y no tenga otro intento activo. Si no la admite, responde `404` o `409` y no crea ninguna fila.
+
+El intento se guarda en estado `Pending` antes de la autorización, que se pide recién al procesarlo. La respuesta tiene el formato descripto en [Consultar pagos](#consultar-pagos):
 
 ```json
 { "attemptId": "46e4b216-ccc7-4ffa-8d2e-51a17fc609db", "reservationId": "11111111-1111-1111-1111-111111111111", "requestKey": "6f1c2a9e-3b7d-4c55-9a10-2d8e4b7f0c31", "state": "Pending", "processing": "NotRequested", "authorizedAmount": null, "denialCode": null, "notification": null, "release": null, "createdAt": "2026-11-16T19:46:10", "processedAt": null }
@@ -761,8 +766,14 @@ El intento se guarda en estado `Pending` antes de cualquier autorización remota
 | `201 Created` | Intento nuevo. El header `Location` apunta a `/payments/{attemptId}` |
 | `200 OK` | Reintento: el mismo usuario ya mandó esa `requestKey` con la misma reserva. Devuelve el intento existente |
 | `409 conflict` | El mismo usuario ya usó esa `requestKey` con otra reserva |
+| `404 not_found` | La reserva no existe o es de otro usuario. No se distingue un caso del otro |
+| `409 not_eligible` | La reserva no está confirmada, ya se vendió, no tiene importe reservado o ya tiene un pago en curso o acreditado. `message` dice cuál de los motivos es |
 | `422 invalid_data` | `reservationId` vacío, o `requestKey` vacía o de más de 100 caracteres |
+| `503 temporary_failure` | El principal no responde (gRPC `Unavailable` o `DeadlineExceeded`). No se crea el intento: se puede reintentar con la misma `requestKey` |
+| `500 internal_error` | El principal rechazó la consulta por otro motivo, por ejemplo `Unauthenticated` si `EDISON_CLAVE_INTERNA` no coincide |
 | `401 unauthorized` | Token ausente, inválido o vencido |
+
+La elegibilidad se revisa al crear el intento y de nuevo al autorizarlo: entre un momento y otro la reserva puede cancelarse o pagarse por otro intento, y en ese caso el procesamiento termina en `AuthorizationDenied`.
 
 Los errores usan el mismo formato que el principal: `{ "code": "...", "message": "..." }`.
 

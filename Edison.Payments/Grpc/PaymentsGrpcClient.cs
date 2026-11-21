@@ -58,7 +58,28 @@ public class PaymentsGrpcClient
 
         return new ReleaseAttemptResult(response.Released, response.Code, response.Message);
     }
+
+    public async Task<EligibilityResult> CheckEligibilityAsync(
+        Guid reservationId, string username, CancellationToken cancellationToken = default)
+    {
+        using GrpcChannel channel = GrpcChannel.ForAddress(_url);
+        PrincipalGrpc.Payments.PaymentsClient client = new PrincipalGrpc.Payments.PaymentsClient(channel);
+        Metadata headers = new Metadata { { "x-internal-key", _internalKey } };
+
+        PrincipalGrpc.CheckEligibilityResponse response = await client.CheckEligibilityAsync(
+            new PrincipalGrpc.CheckEligibilityRequest
+            {
+                ReservationId = reservationId.ToString(),
+                Username = username
+            },
+            headers: headers,
+            deadline: DateTime.UtcNow.Add(CallTimeout),
+            cancellationToken: cancellationToken);
+
+        return new EligibilityResult(response.Eligible, response.Code, response.Message);
+    }
 }
 
 public record InitiatePaymentResult(bool Authorized, string Code, int Amount, string Message);
 public record ReleaseAttemptResult(bool Released, string Code, string Message);
+public record EligibilityResult(bool Eligible, string Code, string Message);

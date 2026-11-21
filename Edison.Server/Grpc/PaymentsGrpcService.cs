@@ -71,6 +71,48 @@ public class PaymentsGrpcService : Payments.PaymentsBase
         };
     }
 
+    public override async Task<CheckEligibilityResponse> CheckEligibility(
+        CheckEligibilityRequest request, ServerCallContext context)
+    {
+        ValidateInternalKey(context);
+
+        if (!Guid.TryParse(request.ReservationId, out Guid reservationId) ||
+            string.IsNullOrWhiteSpace(request.Username))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Datos de entrada inválidos."));
+
+        AuthorizationResult result = await _authorizations.CheckEligibilityAsync(reservationId, request.Username);
+
+        return result.Code switch
+        {
+            AuthorizationResultCode.Eligible => new CheckEligibilityResponse
+            {
+                Eligible = true, Code = "Eligible",
+                Amount = result.AuthorizedAmount, Message = "La reserva admite un pago."
+            },
+            AuthorizationResultCode.ReservationNotFound => new CheckEligibilityResponse
+            {
+                Eligible = false, Code = "ReservationNotFound", Message = "Reserva no encontrada."
+            },
+            AuthorizationResultCode.InvalidState => new CheckEligibilityResponse
+            {
+                Eligible = false, Code = "InvalidState", Message = "La reserva no está confirmada."
+            },
+            AuthorizationResultCode.AmountNotAvailable => new CheckEligibilityResponse
+            {
+                Eligible = false, Code = "AmountNotAvailable", Message = "La reserva no tiene importe reservado."
+            },
+            AuthorizationResultCode.ConflictingAttempt => new CheckEligibilityResponse
+            {
+                Eligible = false, Code = "ConflictingAttempt", Message = "La reserva ya tiene un pago en curso o acreditado."
+            },
+            AuthorizationResultCode.AlreadySold => new CheckEligibilityResponse
+            {
+                Eligible = false, Code = "AlreadySold", Message = "La reserva ya fue vendida."
+            },
+            _ => throw new RpcException(new Status(StatusCode.Internal, "Error interno."))
+        };
+    }
+
     public override async Task<ReleaseAttemptResponse> ReleaseAttempt(
         ReleaseAttemptRequest request, ServerCallContext context)
     {
