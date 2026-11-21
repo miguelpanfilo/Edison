@@ -964,16 +964,17 @@ dotnet run --project Edison.PaymentsClient
 
 **Iniciar sesión y cerrar sesión (CWP1).** El login llama a `POST /auth/login` con los mismos usuarios de los obligatorios 1 y 2 (por ejemplo `demo1` / `demo1234`). El JWT queda solo en la memoria del cliente y viaja en el header `Authorization: Bearer` de cada pedido, al principal y a pagos. Cerrar sesión descarta el token; el servidor no guarda sesiones, así que no hay nada que avisarle. Si el token vence (`EDISON_JWT_DURACION_MINUTOS`), el servidor responde `401`, el cliente descarta el token y vuelve al menú de inicio de sesión.
 
-**1. Ver catálogo (CWP2).** `GET /catalog`: nombre, precio y unidades disponibles de los modelos activos.
+**1. Catálogo en vivo (CWP2 y CWP3).** Abre un WebSocket a `/ws/catalog` con el JWT en el handshake, envía `subscribe` y muestra el `snapshot`: nombre, precio y unidades disponibles de los modelos activos. Después redibuja la tabla con cada `catalogChanged`, sin volver a pedir el catálogo: un cambio de precio o de stock hecho desde el cliente TCP aparece solo. Abajo de la tabla muestra los últimos 5 cambios recibidos, con la hora y qué cambió (por ejemplo `BYD Dolphin: precio $ 32.000 → $ 33.000`, `disponibles 1 → 0` o `dado de baja`). Aplica un dato solo si su `version` es mayor que la conocida para ese modelo; la pantalla cuenta los aplicados y los descartados. La escucha corre en una `Task` mientras la consola espera el Enter. Al volver al menú, el cliente envía `close` con `1000` y espera el `close` del servidor. Si el servidor corta la conexión, la pantalla lo avisa.
 
-**2. Ver catálogo en vivo (CWP3).** Abre un WebSocket a `/ws/catalog` con el JWT en el handshake, envía `subscribe` y muestra el `snapshot`. Después redibuja la tabla con cada `catalogChanged`, sin volver a pedir el catálogo: un cambio de precio o de stock hecho desde el cliente TCP aparece solo. Aplica un dato solo si su `version` es mayor que la conocida para ese modelo; la pantalla cuenta los aplicados y los descartados. La escucha corre en una `Task` mientras la consola espera el Enter. Al volver al menú, el cliente envía `close` con `1000` y espera el `close` del servidor. Si el servidor corta la conexión, la pantalla lo avisa.
+**2. Pagar una reserva (CWP4).** Lista solo las reservas propias que se pueden pagar: las confirmadas (`GET /reservations/me`) que no tienen un pago acreditado (`GET /reservations/{id}/payments`). Si hay reservas todavía sin confirmar, lo avisa. Al elegir una:
 
-**3. Mis reservas y pagos (CWP4).** Lista `GET /reservations/me` con el estado y el precio reservado de cada reserva. Para una reserva:
+1. Pide el pago con `POST /payments` y una `requestKey` nueva. Si la reserva ya tiene un pago sin procesar, usa ese en lugar de crear otro.
+2. Pregunta el resultado simulado: acreditar, rechazar o dejarlo sin procesar para después.
+3. Lo procesa con `POST /payments/{attemptId}/process` y muestra cómo quedó. El importe es el precio reservado, no el del catálogo.
 
-- **Pedir pago.** `POST /payments` con una `requestKey` nueva y después `POST /payments/{attemptId}/process` con el resultado simulado que se elija: acreditar o rechazar. El importe es el precio reservado, no el del catálogo. Si un pedido falla por red o por tiempo de espera, no se sabe si llegó: el cliente ofrece repetirlo con los mismos datos, y con la misma `requestKey` el servidor de pagos devuelve el intento ya creado en vez de crear otro.
-- **Ver pagos de la reserva.** `GET /reservations/{id}/payments`: cada intento con su estado, importe y, si corresponde, el motivo de rechazo de la autorización, el aviso al principal o la liberación de la reserva.
+Si un pedido falla por red o por tiempo de espera, no se sabe si llegó: el cliente ofrece repetirlo con los mismos datos, y con la misma `requestKey` el servidor de pagos devuelve el intento ya creado en vez de crear otro. El filtro de la lista es solo para mostrar opciones útiles: las reglas las valida el backend, y si deniega la autorización el cliente muestra el motivo.
 
-El cliente no valida reglas de negocio: si la reserva no está confirmada, ya tiene otro pago o ya está pagada, el servidor deniega la autorización y el cliente muestra el motivo.
+**3. Mis pagos (CWP4).** Una tabla con todos los pagos de todas las reservas propias, del más nuevo al más viejo: fecha, modelo, estado, importe y detalle (motivo de rechazo de la autorización, aviso al principal o liberación de la reserva). Como pagos consulta por reserva, el cliente pide `GET /reservations/{id}/payments` por cada reserva de `GET /reservations/me`.
 
 #### Colección Postman
 
