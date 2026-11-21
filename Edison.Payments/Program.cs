@@ -50,6 +50,7 @@ builder.Services.AddSingleton(new PaymentsGrpcClient(PaymentsConfig.PrincipalGrp
 builder.Services.AddSingleton<PaymentProcessor>();
 builder.Services.AddHostedService<PendingAttemptsRecoveryService>();
 builder.Services.AddHostedService<PendingReleasesService>();
+builder.Services.AddHostedService<WebhookNotificationService>();
 
 WebApplication app = builder.Build();
 app.UseAuthentication();

@@ -187,6 +187,61 @@ public class PaymentRepository : IPaymentRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
+    public async Task<IEnumerable<PendingWebhookDto>> GetPendingWebhooksAsync()
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT ppa.Id, ppa.AttemptId, pa.ReservationId, pa.AuthorizedAmount, ppa.CreatedAt AS SoldAt, ppa.Attempts " +
+            "FROM PendingPaymentActions ppa " +
+            "JOIN PaymentAttempts pa ON pa.AttemptId = ppa.AttemptId " +
+            "WHERE ppa.ActionType = 0 AND (ppa.NextAttemptAt IS NULL OR ppa.NextAttemptAt <= @now)";
+        cmd.Parameters.AddWithValue("@now", Now());
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        List<PendingWebhookDto> results = new List<PendingWebhookDto>();
+        while (await reader.ReadAsync())
+            results.Add(new PendingWebhookDto(
+                reader.GetGuid("Id"),
+                reader.GetGuid("AttemptId"),
+                reader.GetGuid("ReservationId"),
+                reader.GetInt32("AuthorizedAmount"),
+                reader.GetDateTime("SoldAt"),
+                reader.GetInt32("Attempts")));
+        return results;
+    }
+
+    public async Task UpdateWebhookAttemptAsync(Guid actionId, DateTime nextAttemptAt)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "UPDATE PendingPaymentActions SET Attempts = Attempts + 1, NextAttemptAt = @nextAttemptAt WHERE Id = @id";
+        cmd.Parameters.AddWithValue("@nextAttemptAt", nextAttemptAt);
+        cmd.Parameters.AddWithValue("@id", actionId.ToString());
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task MarkAsSoldAndDeletePendingActionAsync(Guid attemptId, Guid actionId)
+    {
+        await using MySqlConnection conn = await _db.OpenAsync();
+        await using MySqlTransaction tx = await conn.BeginTransactionAsync();
+
+        await using MySqlCommand updateCmd = conn.CreateCommand();
+        updateCmd.Transaction = tx;
+        updateCmd.CommandText =
+            "UPDATE PaymentAttempts SET State = 3 WHERE AttemptId = @attemptId AND State = 1";
+        updateCmd.Parameters.AddWithValue("@attemptId", attemptId.ToString());
+        await updateCmd.ExecuteNonQueryAsync();
+
+        await using MySqlCommand deleteCmd = conn.CreateCommand();
+        deleteCmd.Transaction = tx;
+        deleteCmd.CommandText = "DELETE FROM PendingPaymentActions WHERE Id = @id";
+        deleteCmd.Parameters.AddWithValue("@id", actionId.ToString());
+        await deleteCmd.ExecuteNonQueryAsync();
+
+        await tx.CommitAsync();
+    }
+
     private static async Task<PaymentAttemptDto?> ReadByRequestKeyAsync(MySqlConnection conn, string username, string requestKey)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
