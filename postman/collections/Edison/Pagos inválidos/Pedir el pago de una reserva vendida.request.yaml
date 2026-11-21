@@ -1,0 +1,36 @@
+$kind: http-request
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "{{vendida_reserva_id}}",
+      "requestKey": "{{vendida_clave}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Una operación nueva lleva una clave nueva; los requests de repetición reutilizan la guardada.
+      pm.environment.set('vendida_clave', pm.variables.replaceIn('{{$guid}}'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 201 y crea un intento nuevo', () => pm.response.to.have.status(201));
+      const intento = pm.response.json();
+      pm.test('El intento queda pendiente, sin procesar y sin importe', () => {
+          pm.expect(intento.state).to.eql('Pending');
+          pm.expect(intento.processing).to.eql('NotRequested');
+          pm.expect(intento.authorizedAmount).to.be.null;
+      });
+      pm.test('Corresponde a la reserva y a la clave enviadas', () => {
+          pm.expect(intento.reservationId).to.eql(pm.environment.get('vendida_reserva_id'));
+          pm.expect(intento.requestKey).to.eql(pm.environment.get('vendida_clave'));
+      });
+      pm.test('Location apunta al intento', () =>
+          pm.expect(pm.response.headers.get('Location')).to.eql(`/payments/${intento.attemptId}`));
+      pm.environment.set('vendida_intento_id', intento.attemptId);
+    language: text/javascript
+order: 10000

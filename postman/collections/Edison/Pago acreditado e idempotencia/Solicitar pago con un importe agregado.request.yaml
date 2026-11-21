@@ -1,0 +1,38 @@
+$kind: http-request
+description: "El campo amount no es parte del contrato: el importe lo fija el principal con el precio reservado. Se envía 1 para comprobar que pagos lo ignora."
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "{{pago_reserva_id}}",
+      "requestKey": "{{pago_clave}}",
+      "amount": 1
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Una operación nueva lleva una clave nueva; los requests de repetición reutilizan la guardada.
+      pm.environment.set('pago_clave', pm.variables.replaceIn('{{$guid}}'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 201 y crea un intento nuevo', () => pm.response.to.have.status(201));
+      const intento = pm.response.json();
+      pm.test('El intento queda pendiente, sin procesar y sin importe', () => {
+          pm.expect(intento.state).to.eql('Pending');
+          pm.expect(intento.processing).to.eql('NotRequested');
+          pm.expect(intento.authorizedAmount).to.be.null;
+      });
+      pm.test('Corresponde a la reserva y a la clave enviadas', () => {
+          pm.expect(intento.reservationId).to.eql(pm.environment.get('pago_reserva_id'));
+          pm.expect(intento.requestKey).to.eql(pm.environment.get('pago_clave'));
+      });
+      pm.test('Location apunta al intento', () =>
+          pm.expect(pm.response.headers.get('Location')).to.eql(`/payments/${intento.attemptId}`));
+      pm.environment.set('pago_intento_id', intento.attemptId);
+    language: text/javascript
+order: 3000

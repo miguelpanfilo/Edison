@@ -1,0 +1,3 @@
+$kind: collection
+description: "Pago de una reserva ajena, de una reserva ya vendida y con un resultado inválido: ninguno genera un cobro. Requiere una reserva confirmada de B y una reserva vendida de A (la deja Pago acreditado e idempotencia). Ver postman/README.md."
+order: 9000

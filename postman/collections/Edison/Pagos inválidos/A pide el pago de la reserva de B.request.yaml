@@ -1,0 +1,37 @@
+$kind: http-request
+description: "Pagos registra la solicitud, porque no conoce a los dueños de las reservas; el principal la deniega al autorizar."
+url: "{{pagos_url}}/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": "{{ajena_reserva_id}}",
+      "requestKey": "{{ajena_clave}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Una operación nueva lleva una clave nueva; los requests de repetición reutilizan la guardada.
+      pm.environment.set('ajena_clave', pm.variables.replaceIn('{{$guid}}'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 201 y crea un intento nuevo', () => pm.response.to.have.status(201));
+      const intento = pm.response.json();
+      pm.test('El intento queda pendiente, sin procesar y sin importe', () => {
+          pm.expect(intento.state).to.eql('Pending');
+          pm.expect(intento.processing).to.eql('NotRequested');
+          pm.expect(intento.authorizedAmount).to.be.null;
+      });
+      pm.test('Corresponde a la reserva y a la clave enviadas', () => {
+          pm.expect(intento.reservationId).to.eql(pm.environment.get('ajena_reserva_id'));
+          pm.expect(intento.requestKey).to.eql(pm.environment.get('ajena_clave'));
+      });
+      pm.test('Location apunta al intento', () =>
+          pm.expect(pm.response.headers.get('Location')).to.eql(`/payments/${intento.attemptId}`));
+      pm.environment.set('ajena_intento_id', intento.attemptId);
+    language: text/javascript
+order: 5000

@@ -36,3 +36,55 @@ values:
     value: ''
   - key: reserva_a_version
     value: ''
+  - key: clave_interna
+    value: edison-clave-interna-dev
+  - key: pago_reserva_id
+    value: ''
+  - key: pago_reserva_precio
+    value: ''
+  - key: pago_clave
+    value: ''
+  - key: pago_intento_id
+    value: ''
+  - key: pago_procesado
+    value: ''
+  - key: pago_venta_id
+    value: ''
+  - key: rechazo_reserva_id
+    value: ''
+  - key: rechazo_reserva_precio
+    value: ''
+  - key: rechazo_clave
+    value: ''
+  - key: rechazo_intento_id
+    value: ''
+  - key: reintento_clave
+    value: ''
+  - key: reintento_intento_id
+    value: ''
+  - key: ajena_reserva_id
+    value: ''
+  - key: ajena_reserva_precio
+    value: ''
+  - key: ajena_clave
+    value: ''
+  - key: ajena_intento_id
+    value: ''
+  - key: vendida_reserva_id
+    value: ''
+  - key: vendida_clave
+    value: ''
+  - key: vendida_intento_id
+    value: ''
+  - key: pausa_reserva_id
+    value: ''
+  - key: pausa_reserva_precio
+    value: ''
+  - key: pausa_clave
+    value: ''
+  - key: pausa_intento_id
+    value: ''
+  - key: pausa_otra_clave
+    value: ''
+  - key: pausa_otro_intento_id
+    value: ''

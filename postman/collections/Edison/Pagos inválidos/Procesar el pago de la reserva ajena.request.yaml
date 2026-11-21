@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{pagos_url}}/payments/{{ajena_intento_id}}/process"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "outcome": "accredited"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('El principal deniega la autorización', () => {
+          pm.expect(intento.state).to.eql('AuthorizationDenied');
+          pm.expect(intento.denialCode).to.eql('ReservationNotFound');
+      });
+      pm.test('No hay cobro ni notificación', () => {
+          pm.expect(intento.authorizedAmount).to.be.null;
+          pm.expect(intento.notification).to.be.null;
+      });
+    language: text/javascript
+order: 6000

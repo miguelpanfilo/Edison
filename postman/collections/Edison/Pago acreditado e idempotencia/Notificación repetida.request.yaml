@@ -1,0 +1,25 @@
+$kind: http-request
+description: "Endpoint interno que llama el servidor de pagos. Se invoca a mano para comprobar el contrato; la clave es la de desarrollo de payments.env.variables. Repite la notificación que ya entregó pagos."
+url: "{{principal_url}}/webhook/acreditacion"
+method: POST
+headers:
+  Content-Type: application/json
+  x-internal-key: "{{clave_interna}}"
+body:
+  type: text
+  content: |-
+    {
+      "paymentId": "{{pago_intento_id}}",
+      "reservationId": "{{pago_reserva_id}}",
+      "amount": {{pago_reserva_precio}},
+      "soldAt": "{{pago_procesado}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      pm.environment.set('pago_venta_id', pm.response.json().saleId);
+    language: text/javascript
+order: 13000

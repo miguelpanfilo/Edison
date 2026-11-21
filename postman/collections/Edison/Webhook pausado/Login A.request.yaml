@@ -1,0 +1,31 @@
+$kind: http-request
+url: "{{principal_url}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "username": "{{usuario}}",
+      "password": "{{password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+
+      if (pm.response.code !== 200) return;
+
+      const token = pm.response.json().token;
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString());
+
+      pm.test('El JWT identifica a A', () => pm.expect(payload.sub).to.eql(pm.environment.get('usuario')));
+
+      pm.environment.set('jwt', token);
+      pm.environment.set('jwt_usuario', payload.sub);
+      pm.environment.set('jwt_vencimiento', new Date(payload.exp * 1000).toISOString());
+    language: text/javascript
+order: 1000

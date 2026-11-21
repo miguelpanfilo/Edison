@@ -1,0 +1,3 @@
+$kind: collection
+description: "Rechazo, liberación de la reserva, repetición de la clave rechazada, reintento con una clave nueva e historial. Requiere una reserva confirmada de A sin pagar, distinta de la usada en Pago acreditado e idempotencia. Ver postman/README.md."
+order: 8000

@@ -1,0 +1,22 @@
+$kind: http-request
+description: "Espera 15 s, más que el intervalo del envío de webhooks (10 s), antes de consultar."
+url: "{{pagos_url}}/payments/{{pausa_intento_id}}"
+method: GET
+scripts:
+  - type: beforeRequest
+    code: |-
+      setTimeout(() => {}, 15000);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('Sigue acreditado y pendiente de notificación: no se vendió', () => {
+          pm.expect(intento.state).to.eql('Accredited');
+          pm.expect(intento.notification).to.eql('Pending');
+      });
+
+      // El Postman CLI no conserva el entorno entre ejecuciones: Webhook reactivado recibe estos valores con --env-var.
+      ['pausa_reserva_id', 'pausa_intento_id'].forEach(k => console.log(`${k}=${pm.environment.get(k)}`));
+    language: text/javascript
+order: 5000

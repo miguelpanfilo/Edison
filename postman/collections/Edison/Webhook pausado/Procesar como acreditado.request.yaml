@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{pagos_url}}/payments/{{pausa_intento_id}}/process"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "outcome": "accredited"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const intento = pm.response.json();
+      pm.test('Acreditado por el precio reservado', () => {
+          pm.expect(intento.state).to.eql('Accredited');
+          pm.expect(intento.authorizedAmount).to.eql(Number(pm.environment.get('pausa_reserva_precio')));
+      });
+      pm.test('La notificación al principal está pendiente', () => pm.expect(intento.notification).to.eql('Pending'));
+    language: text/javascript
+order: 4000

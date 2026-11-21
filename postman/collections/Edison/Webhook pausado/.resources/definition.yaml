@@ -1,0 +1,3 @@
+$kind: collection
+description: "Pago acreditado con la notificación al principal desactivada (EDISON_WEBHOOK_HABILITADO=false en pagos): queda pendiente de notificación y la reserva sigue bloqueada. Requiere una reserva confirmada de A sin pagar. Continúa en Webhook reactivado. Ver postman/README.md."
+order: 10000
