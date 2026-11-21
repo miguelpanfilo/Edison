@@ -193,9 +193,12 @@ static object ToResponse(PaymentAttemptDto attempt) => new
         : "InProgress",
     authorizedAmount = attempt.AuthorizedAmount,
     denialCode = attempt.DenialCode,
-    notification = attempt.State is PaymentState.Accredited or PaymentState.Sold
-        ? (attempt.PendingAction == PendingActionType.Webhook ? "Pending" : "Delivered")
-        : null,
+    notification = attempt.State switch
+    {
+        PaymentState.Sold => "Delivered",
+        PaymentState.Accredited => attempt.PendingAction == PendingActionType.Webhook ? "Pending" : "Failed",
+        _ => null
+    },
     release = attempt.State == PaymentState.Rejected
         ? (attempt.PendingAction == PendingActionType.Release ? "Pending" : "Completed")
         : null,
