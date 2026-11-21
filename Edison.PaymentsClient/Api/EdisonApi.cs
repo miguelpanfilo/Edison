@@ -29,9 +29,6 @@ public class EdisonApi : IDisposable
         _session.Start(username, response.Token);
     }
 
-    public Task<List<CatalogItem>> GetCatalogAsync() =>
-        SendAsync<List<CatalogItem>>(_principal, HttpMethod.Get, "catalog");
-
     public Task<List<MyReservation>> GetMyReservationsAsync() =>
         SendAsync<List<MyReservation>>(_principal, HttpMethod.Get, "reservations/me");
 

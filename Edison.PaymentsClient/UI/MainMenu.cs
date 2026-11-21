@@ -7,14 +7,14 @@ public class MainMenu
     private readonly EdisonApi _api;
     private readonly Session _session;
     private readonly LiveCatalogView _liveCatalog;
-    private readonly ReservationsMenu _reservations;
+    private readonly PaymentsMenu _payments;
 
     public MainMenu(EdisonApi api, Session session)
     {
         _api = api;
         _session = session;
         _liveCatalog = new LiveCatalogView(session);
-        _reservations = new ReservationsMenu(api);
+        _payments = new PaymentsMenu(api);
     }
 
     public static void Pause()
@@ -53,18 +53,18 @@ public class MainMenu
     private async Task<bool> ShowUserMenuAsync()
     {
         Console.WriteLine($"\n*** EDISON - Pagos ({_session.Username}) ***");
-        Console.WriteLine("1. Ver catálogo");
-        Console.WriteLine("2. Ver catálogo en vivo");
-        Console.WriteLine("3. Mis reservas y pagos");
+        Console.WriteLine("1. Catálogo en vivo");
+        Console.WriteLine("2. Pagar una reserva");
+        Console.WriteLine("3. Mis pagos");
         Console.WriteLine("9. Cerrar sesión");
         Console.WriteLine("0. Salir");
         Console.Write("Opción: ");
 
         switch (Console.ReadLine()?.Trim())
         {
-            case "1": await ShowCatalogAsync(); Pause(); break;
-            case "2": await _liveCatalog.ShowAsync(); break;
-            case "3": await _reservations.ShowAsync(); break;
+            case "1": await _liveCatalog.ShowAsync(); break;
+            case "2": await RunAsync(_payments.PayAsync); break;
+            case "3": await RunAsync(_payments.ShowMyPaymentsAsync); break;
             case "9": Logout(); break;
             case "0": return false;
             case null: return false;
@@ -103,25 +103,18 @@ public class MainMenu
         Console.WriteLine("Sesión cerrada. El token se descartó de este cliente.");
     }
 
-    private async Task ShowCatalogAsync()
+    private static async Task RunAsync(Func<Task> action)
     {
-        List<CatalogItem> catalog;
         try
         {
-            catalog = await _api.GetCatalogAsync();
+            await action();
         }
         catch (ApiException ex)
         {
             Console.WriteLine(ex.Message);
-            return;
+            if (ex.Failure == ApiFailure.SessionExpired)
+                return;
         }
-
-        Console.WriteLine("\n--- Catálogo ---");
-        if (catalog.Count == 0)
-        {
-            Console.WriteLine("No hay modelos disponibles.");
-            return;
-        }
-        CatalogTable.Print(catalog.Select(i => (i.ModelName, i.Price, i.AvailableUnits)));
+        Pause();
     }
 }

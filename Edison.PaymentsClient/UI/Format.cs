@@ -9,16 +9,6 @@ public static class Format
 
     public static string Money(int? amount) => amount.HasValue ? $"$ {amount.Value.ToString("N0", Uruguay)}" : "-";
 
-    public static string ReservationState(string state) => state switch
-    {
-        "Pending" => "Pendiente",
-        "Confirmed" => "Confirmada",
-        "Rejected" => "Rechazada",
-        "Cancelled" => "Cancelada",
-        "Sold" => "Vendida",
-        _ => state
-    };
-
     public static string PaymentState(string state) => state switch
     {
         "Pending" => "Pendiente",
@@ -33,7 +23,6 @@ public static class Format
     {
         "NotRequested" => "sin procesar",
         "InProgress" => "en proceso",
-        "Completed" => "terminado",
         _ => processing
     };
 
@@ -61,15 +50,29 @@ public static class Format
         _ => release
     };
 
+    public static string Date(string timestamp) =>
+        DateTime.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)
+            ? date.ToString("dd/MM HH:mm", Uruguay)
+            : timestamp;
+
     public static string Payment(PaymentAttempt attempt)
     {
-        string text = $"{PaymentState(attempt.State)} | {Money(attempt.AuthorizedAmount)} | {Processing(attempt.Processing)}";
+        string text = $"{PaymentState(attempt.State)}, {Money(attempt.AuthorizedAmount)}";
+        string detail = PaymentDetail(attempt);
+        return detail.Length > 0 ? $"{text} ({detail})" : text;
+    }
+
+    public static string PaymentDetail(PaymentAttempt attempt)
+    {
+        List<string> parts = new();
+        if (attempt.State == "Pending")
+            parts.Add(Processing(attempt.Processing));
         if (attempt.DenialCode != null)
-            text += $" | {Denial(attempt.DenialCode)}";
+            parts.Add(Denial(attempt.DenialCode));
         if (attempt.Notification != null)
-            text += $" | {Notification(attempt.Notification)}";
+            parts.Add(Notification(attempt.Notification));
         if (attempt.Release != null)
-            text += $" | {Release(attempt.Release)}";
-        return text;
+            parts.Add(Release(attempt.Release));
+        return string.Join(", ", parts);
     }
 }

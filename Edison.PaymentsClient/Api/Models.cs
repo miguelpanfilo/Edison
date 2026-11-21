@@ -2,8 +2,6 @@ namespace Edison.PaymentsClient.Api;
 
 public record LoginResponse(string Token);
 
-public record CatalogItem(string ModelName, int Price, int AvailableUnits, long Version);
-
 public record MyReservation(Guid Id, string VehicleModelName, string State, int? ReservedPrice, string PaymentCondition);
 
 public record PaymentAttempt(
