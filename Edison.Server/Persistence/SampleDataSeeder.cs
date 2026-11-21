@@ -1,11 +1,13 @@
 using Edison.Common.Models;
 using Edison.Server.Persistence.Interfaces;
+using Edison.Server.Services.Interfaces;
 
 namespace Edison.Server.Persistence;
 
 public static class SampleDataSeeder
 {
-    public static async Task<bool> LoadAsync(DatabaseConnection db, IUserRepository users, IVehicleRepository vehicles)
+    public static async Task<bool> LoadAsync(DatabaseConnection db, IUserRepository users, IVehicleRepository vehicles,
+        IReservationService reservations)
     {
         await using (var connection = await db.OpenAsync())
         await using (var command = connection.CreateCommand())
@@ -48,6 +50,12 @@ public static class SampleDataSeeder
             Stock = 2,
             CreatorUsername = "demo3"
         });
+
+        // Por el servicio y no con inserts: así descuentan stock, guardan el precio, publican sus eventos y se confirman con el temporizador.
+        await reservations.RequestReservationAsync("Tesla Model 3", "demo1");
+        await reservations.RequestReservationAsync("Renault Kwid E-Tech", "demo1");
+        await reservations.RequestReservationAsync("BYD Dolphin", "demo1");
+        await reservations.RequestReservationAsync("Tesla Model 3", "demo2");
         return true;
     }
 }
