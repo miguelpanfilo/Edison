@@ -161,10 +161,10 @@ public class VehicleService : IVehicleService
         if (vehicle == null || !vehicle.IsActive)
             return StatusCode.NotFound;
 
-        if (vehicle.CreatorUsername != requestingUsername || vehicle.ReservedUnits > 0)
+        if (vehicle.CreatorUsername != requestingUsername)
             return StatusCode.OperationNotAllowed;
 
-        var (removed, removedVehicle) = await _vehicleRepository.TryRemoveAsync(modelName, current => current.CreatorUsername == requestingUsername && current.ReservedUnits == 0);
+        var (removed, removedVehicle) = await _vehicleRepository.TryRemoveAsync(modelName, current => current.CreatorUsername == requestingUsername);
 
         if (!removed)
             return await _vehicleRepository.GetByNameAsync(modelName) == null ? StatusCode.NotFound : StatusCode.OperationNotAllowed;
