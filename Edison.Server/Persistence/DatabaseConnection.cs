@@ -11,13 +11,6 @@ public class DatabaseConnection
         _connectionString = connectionString;
     }
 
-    public MySqlConnection Open()
-    {
-        MySqlConnection connection = new MySqlConnection(_connectionString);
-        connection.Open();
-        return connection;
-    }
-
     public async Task<MySqlConnection> OpenAsync()
     {
         MySqlConnection connection = new MySqlConnection(_connectionString);

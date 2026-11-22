@@ -21,9 +21,9 @@ Console.WriteLine("Verificando conexión a base de datos...");
 try
 {
     DatabaseConnection dbCheck = new DatabaseConnection(ServerConfig.DbConnectionString);
-    using MySqlConnection conn = dbCheck.Open();
-    using MySqlCommand cmd = new MySqlCommand("SELECT 1", conn);
-    cmd.ExecuteScalar();
+    await using MySqlConnection conn = await dbCheck.OpenAsync();
+    await using MySqlCommand cmd = new MySqlCommand("SELECT 1", conn);
+    await cmd.ExecuteScalarAsync();
     Console.WriteLine("Conexión a base de datos OK.");
 }
 catch (Exception ex)
