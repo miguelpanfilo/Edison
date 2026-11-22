@@ -54,6 +54,7 @@ public class HistoryMenu
             "DeleteVehicle"      => "Baja de modelo",
             "RequestReservation" => "Solicitud de reserva",
             "CancelReservation"  => "Cancelación de reserva",
+            "Purchase"           => "Compra",
             _                    => activityType
         };
     }

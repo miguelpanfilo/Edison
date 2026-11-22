@@ -152,15 +152,19 @@ public class VehicleRepository : IVehicleRepository
             await using MySqlCommand cmd = conn.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText =
-                "UPDATE Vehiculos SET IsActive = 0, ImagePath = NULL, Version = Version + 1 " +
-                "WHERE ModelName = @modelName AND IsActive = 1 AND ReservedUnits = 0 " +
-                "AND CreatorUsername = @creator";
+                "UPDATE Vehiculos SET IsActive = 0, ReservedUnits = 0, ImagePath = NULL, Version = Version + 1 " +
+                "WHERE ModelName = @modelName AND IsActive = 1 AND CreatorUsername = @creator " +
+                "AND NOT EXISTS (SELECT 1 FROM Reservas WHERE VehicleModelName = @modelName " +
+                "AND State IN (@pending, @confirmed))";
             cmd.Parameters.AddWithValue("@modelName", modelName);
             cmd.Parameters.AddWithValue("@creator", vehicle.CreatorUsername);
+            cmd.Parameters.AddWithValue("@pending", (int)ReservationState.Pending);
+            cmd.Parameters.AddWithValue("@confirmed", (int)ReservationState.Confirmed);
             if (await cmd.ExecuteNonQueryAsync() != 1)
                 return (false, null);
 
             vehicle.IsActive = false;
+            vehicle.ReservedUnits = 0;
             await _outbox.AddAsync(conn, tx, EventExchanges.Vehicles,
                 EventFactory.Vehicle(EventTypes.VehicleDeleted, vehicle, version + 1));
             await tx.CommitAsync();
