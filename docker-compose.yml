@@ -55,6 +55,21 @@ services:
     depends_on:
       - statistics
 
+  payments-client:
+    image: edison-payments-client
+    build:
+      context: .
+      dockerfile: Edison.PaymentsClient/Dockerfile
+    env_file:
+      - payments-client.env.variables
+      - path: payments-client.env
+        required: false
+    stdin_open: true
+    tty: true
+    depends_on:
+      - server
+      - payments
+
   statistics:
     image: edison-statistics
     container_name: edison-statistics

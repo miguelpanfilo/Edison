@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Edison.Receipts", "Edison.R
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Edison.AdminClient", "Edison.AdminClient\Edison.AdminClient.csproj", "{BF620323-6790-4034-BC54-DE629395738D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Edison.PaymentsClient", "Edison.PaymentsClient\Edison.PaymentsClient.csproj", "{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -123,6 +125,18 @@ Global
 		{BF620323-6790-4034-BC54-DE629395738D}.Release|x64.Build.0 = Release|Any CPU
 		{BF620323-6790-4034-BC54-DE629395738D}.Release|x86.ActiveCfg = Release|Any CPU
 		{BF620323-6790-4034-BC54-DE629395738D}.Release|x86.Build.0 = Release|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Debug|x64.Build.0 = Debug|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Debug|x86.Build.0 = Debug|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Release|Any CPU.Build.0 = Release|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Release|x64.ActiveCfg = Release|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Release|x64.Build.0 = Release|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Release|x86.ActiveCfg = Release|Any CPU
+		{803D1AF5-1ECB-4633-9888-AB6CDC5E4D39}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

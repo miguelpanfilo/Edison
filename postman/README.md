@@ -1,6 +1,6 @@
 # Colección Postman de Edison
 
-El cliente web de pagos no tiene interfaz propia: los endpoints REST del servidor principal y del servidor de pagos se consumen desde Postman con esta colección.
+Con esta colección se prueban desde Postman los endpoints REST del servidor principal y del servidor de pagos. El cliente web de pagos es la consola `Edison.PaymentsClient` (ver [Cliente de pagos](../README.md#cliente-de-pagos)).
 
 La colección y el entorno están en el formato de colección v3 de Postman: un archivo YAML por request, con los requests HTTP y WebSocket en la misma colección. Requiere Postman 12 o posterior. Newman no ejecuta este formato; desde la terminal se usa el [Postman CLI](#ejecución-desde-la-terminal).
 
