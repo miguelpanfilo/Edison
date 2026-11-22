@@ -73,6 +73,7 @@ public class SaleRepository : ISaleRepository
         if (rows != 1)
             return (StatusCode.OperationNotAllowed, null);
 
+        await InsertPurchaseActivityAsync(conn, tx, sale);
         await _outbox.AddAsync(conn, tx, EventExchanges.Sales, EventFactory.Sale(sale, version + 1));
         await tx.CommitAsync();
         return (StatusCode.Ok, sale);
@@ -153,6 +154,19 @@ public class SaleRepository : ISaleRepository
         cmd.Parameters.AddWithValue("@buyerUsername", sale.BuyerUsername);
         cmd.Parameters.AddWithValue("@amount", sale.Amount);
         cmd.Parameters.AddWithValue("@soldAt", sale.SoldAt);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task InsertPurchaseActivityAsync(MySqlConnection conn, MySqlTransaction tx, SaleDto sale)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "INSERT INTO Historial (Username, ActivityType, Timestamp, Detail) " +
+            "VALUES (@username, 'Purchase', @timestamp, @detail)";
+        cmd.Parameters.AddWithValue("@username", sale.BuyerUsername);
+        cmd.Parameters.AddWithValue("@timestamp", sale.SoldAt);
+        cmd.Parameters.AddWithValue("@detail", sale.VehicleModelName);
         await cmd.ExecuteNonQueryAsync();
     }
 
