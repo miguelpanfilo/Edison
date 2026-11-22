@@ -36,7 +36,7 @@ public class PaymentsMenu
         for (int i = 0; i < payable.Count; i++)
         {
             (MyReservation r, PaymentAttempt? pending) = payable[i];
-            string note = pending != null ? " | tiene un pago sin procesar" : string.Empty;
+            string note = pending != null ? $" | tiene un pago {Format.Processing(pending.Processing)}" : string.Empty;
             Console.WriteLine($"{i + 1}. {r.VehicleModelName} | {Format.Money(r.ReservedPrice)}{note}");
         }
         Console.WriteLine("0. Volver");
@@ -56,11 +56,23 @@ public class PaymentsMenu
                 return;
         }
 
-        string? outcome = ReadOutcome();
-        if (outcome == null)
+        string? outcome;
+        if (attempt.Processing == "InProgress")
         {
-            Console.WriteLine("El pago quedó sin procesar. Se puede procesar después desde esta misma opción.");
-            return;
+            Console.WriteLine("\nEl pago ya está en proceso con el resultado que se eligió antes.");
+            if (!Confirm("¿Continuarlo?"))
+                return;
+            // El servidor completa el pago con el resultado ya registrado e ignora el que se envía.
+            outcome = "accredited";
+        }
+        else
+        {
+            outcome = ReadOutcome();
+            if (outcome == null)
+            {
+                Console.WriteLine("El pago quedó sin procesar. Se puede procesar después desde esta misma opción.");
+                return;
+            }
         }
 
         attempt = await WithRetryAsync(() => _api.ProcessPaymentAsync(attempt.AttemptId, outcome));
@@ -113,13 +125,28 @@ public class PaymentsMenu
         Console.WriteLine("1. Acreditar");
         Console.WriteLine("2. Rechazar");
         Console.WriteLine("0. Dejar sin procesar");
-        Console.Write("Opción: ");
-        return Console.ReadLine()?.Trim() switch
+        while (true)
         {
-            "1" => "accredited",
-            "2" => "rejected",
-            _ => null
-        };
+            Console.Write("Opción: ");
+            switch (Console.ReadLine()?.Trim())
+            {
+                case "1":
+                    return "accredited";
+                case "2":
+                    return "rejected";
+                case "0" or null:
+                    return null;
+                default:
+                    Console.WriteLine("Opción inválida.");
+                    break;
+            }
+        }
+    }
+
+    private static bool Confirm(string question)
+    {
+        Console.Write($"{question} (s/n): ");
+        return string.Equals(Console.ReadLine()?.Trim(), "s", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<PaymentAttempt?> WithRetryAsync(Func<Task<PaymentAttempt>> send)
@@ -133,8 +160,7 @@ public class PaymentsMenu
             catch (ApiException ex) when (ex.Failure == ApiFailure.Unreachable)
             {
                 Console.WriteLine($"{ex.Message} No se sabe si el pedido llegó.");
-                Console.Write("¿Reintentar con los mismos datos? (s/n): ");
-                if (!string.Equals(Console.ReadLine()?.Trim(), "s", StringComparison.OrdinalIgnoreCase))
+                if (!Confirm("¿Reintentar con los mismos datos?"))
                     return null;
             }
         }
