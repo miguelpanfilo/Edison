@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+option csharp_namespace = "Edison.Grpc.Snapshot";
+
+package snapshot;
+
+import "google/protobuf/timestamp.proto";
+
+service Snapshot {
+    rpc GetSnapshot(SnapshotRequest) returns (SnapshotResponse);
+}
+
+message SnapshotRequest {
+}
+
+message SnapshotResponse {
+    int32 contract_version = 1;
+    google.protobuf.Timestamp taken_at = 2;
+    repeated VehicleSnapshot vehicles = 3;
+    repeated ReservationSnapshot reservations = 4;
+    repeated SaleSnapshot sales = 5;
+}
+
+enum ReservationState {
+    RESERVATION_STATE_PENDING = 0;
+    RESERVATION_STATE_CONFIRMED = 1;
+    RESERVATION_STATE_REJECTED = 2;
+    RESERVATION_STATE_CANCELLED = 3;
+    RESERVATION_STATE_SOLD = 4;
+}
+
+message VehicleSnapshot {
+    string model_name = 1;
+    int32 price = 2;
+    int32 stock = 3;
+    int32 reserved_units = 4;
+    bool is_active = 5;
+    int64 version = 6;
+}
+
+message ReservationSnapshot {
+    string reservation_id = 1;
+    string vehicle_model_name = 2;
+    string requesting_username = 3;
+    ReservationState state = 4;
+    optional int32 reserved_price = 5;
+    google.protobuf.Timestamp creation_date = 6;
+    google.protobuf.Timestamp last_update_date = 7;
+    int64 version = 8;
+}
+
+message SaleSnapshot {
+    string sale_id = 1;
+    string payment_id = 2;
+    string reservation_id = 3;
+    int64 reservation_version = 4;
+    string vehicle_model_name = 5;
+    string vehicle_description = 6;
+    string buyer_username = 7;
+    int32 amount = 8;
+    google.protobuf.Timestamp sold_at = 9;
+}

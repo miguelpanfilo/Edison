@@ -1,0 +1,3 @@
+$kind: collection
+description: "Solicitud, repetición con la misma clave, acreditación, entrega del webhook, venta en el principal, historial y notificaciones repetidas o adulteradas. Requiere una reserva confirmada de A sin pagar, hecha desde el cliente TCP. Ver postman/README.md."
+order: 7000

@@ -14,10 +14,14 @@ services:
       - ./Comprobantes:/app/comprobantes
     ports:
       - "5000:5000"
+      - "5001:5001"
+      - "5002:5002"
     stdin_open: true
     tty: true
     depends_on:
       mysql:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   client:
@@ -37,6 +41,85 @@ services:
     depends_on:
       - server
 
+  admin:
+    image: edison-admin
+    build:
+      context: .
+      dockerfile: Edison.AdminClient/Dockerfile
+    env_file:
+      - admin.env.variables
+      - path: admin.env
+        required: false
+    stdin_open: true
+    tty: true
+    depends_on:
+      - statistics
+
+  payments-client:
+    image: edison-payments-client
+    build:
+      context: .
+      dockerfile: Edison.PaymentsClient/Dockerfile
+    env_file:
+      - payments-client.env.variables
+      - path: payments-client.env
+        required: false
+    stdin_open: true
+    tty: true
+    depends_on:
+      - server
+      - payments
+
+  statistics:
+    image: edison-statistics
+    container_name: edison-statistics
+    build:
+      context: .
+      dockerfile: Edison.Statistics/Dockerfile
+    env_file:
+      - statistics.env.variables
+      - path: statistics.env
+        required: false
+    volumes:
+      - statistics-data:/app/datos
+    ports:
+      - "5003:5003"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  payments:
+    image: edison-payments
+    container_name: edison-payments
+    build:
+      context: .
+      dockerfile: Edison.Payments/Dockerfile
+    env_file:
+      - payments.env.variables
+      - path: payments.env
+        required: false
+    ports:
+      - "5004:5004"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # Sin container_name ni puertos publicados: se escala con `docker compose up -d --scale receipts=N`.
+  receipts:
+    image: edison-receipts
+    build:
+      context: .
+      dockerfile: Edison.Receipts/Dockerfile
+    env_file:
+      - receipts.env.variables
+      - path: receipts.env
+        required: false
+    volumes:
+      - ./Comprobantes/Ventas:/app/comprobantes-ventas
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
   mysql:
     image: mysql:8.0
     env_file:
@@ -54,5 +137,24 @@ services:
       timeout: 3s
       retries: 10
 
+  rabbitmq:
+    image: rabbitmq:4.1.8-management
+    container_name: edison-rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    healthcheck:
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+
 volumes:
   mysql-data:
+  rabbitmq-data:
+  statistics-data:

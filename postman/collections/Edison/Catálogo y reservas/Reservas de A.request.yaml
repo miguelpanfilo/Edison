@@ -1,0 +1,41 @@
+$kind: http-request
+url: "{{principal_url}}/reservations/me"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+
+      const reservas = pm.response.json();
+      const condicion = { Pending: 'Sin confirmar', Sold: 'Pago completado', Rejected: 'No aplica', Cancelled: 'No aplica' };
+      pm.test('Cada reserva tiene id, modelo, estado, precio reservado y elegibilidad de pago coherente', () => {
+          reservas.forEach(r => {
+              pm.expect(r.id).to.match(/^[0-9a-f-]{36}$/);
+              pm.expect(r.vehicleModelName).to.be.a('string').and.not.empty;
+              pm.expect(['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Sold']).to.include(r.state);
+              pm.expect(r.reservedPrice === null || r.reservedPrice > 0, `reservedPrice de ${r.id}`).to.be.true;
+              const esperada = r.state === 'Confirmed'
+                  ? (r.reservedPrice === null ? 'Sin precio reservado' : 'Pago pendiente')
+                  : condicion[r.state];
+              pm.expect(r.paymentCondition, `paymentCondition de ${r.id}`).to.eql(esperada);
+          });
+      });
+
+      // La lista viene de la más nueva a la más vieja: R1 es la última reserva confirmada de A.
+      const r1 = reservas.find(r => r.state === 'Confirmed' && r.reservedPrice !== null);
+      pm.test('A tiene una reserva confirmada con pago pendiente', () => pm.expect(r1, 'Reservar desde el cliente TCP y esperar la confirmación').to.be.an('object'));
+
+      pm.environment.set('reservas_a_ids', JSON.stringify(reservas.map(r => r.id)));
+      if (r1) {
+          pm.environment.set('reserva_a_id', r1.id);
+          pm.environment.set('reserva_a_modelo', r1.vehicleModelName);
+          pm.environment.set('reserva_a_precio', String(r1.reservedPrice));
+          const vista = JSON.parse(pm.environment.get('catalogo_versiones') || '{}')[r1.vehicleModelName];
+          if (vista) pm.environment.set('reserva_a_version', String(vista.version));
+
+          // El Postman CLI no conserva el entorno entre ejecuciones: la carpeta Precio vigente y precio reservado recibe estos valores con --env-var.
+          ['reserva_a_id', 'reserva_a_modelo', 'reserva_a_precio', 'reserva_a_version']
+              .forEach(k => console.log(`${k}=${pm.environment.get(k)}`));
+      }
+    language: text/javascript
+order: 5000

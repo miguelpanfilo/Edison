@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{principal_url}}/catalog"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+
+      const modelo = pm.environment.get('reserva_a_modelo');
+      const precioReservado = Number(pm.environment.get('reserva_a_precio'));
+      const versionPrevia = Number(pm.environment.get('reserva_a_version'));
+      pm.test('Hay datos de la carpeta Catálogo y reservas', () => {
+          pm.expect(modelo).to.be.a('string').and.not.empty;
+          pm.expect(versionPrevia).to.be.above(0);
+      });
+
+      const item = pm.response.json().find(i => i.modelName === modelo);
+      pm.test(`El catálogo incluye ${modelo}`, () => pm.expect(item).to.be.an('object'));
+      if (!item || !(versionPrevia > 0)) return;
+
+      pm.test(`La versión v${item.version} es posterior a la conocida v${versionPrevia}`, () => pm.expect(item.version).to.be.above(versionPrevia));
+      pm.test(`El precio vigente ${item.price} es distinto del reservado ${precioReservado}`, () => pm.expect(item.price).to.not.eql(precioReservado));
+
+      if (item.version > versionPrevia) {
+          const conocidas = JSON.parse(pm.environment.get('catalogo_versiones') || '{}');
+          conocidas[modelo] = { version: item.version, price: item.price, availableUnits: item.availableUnits };
+          pm.environment.set('catalogo_versiones', JSON.stringify(conocidas));
+      }
+    language: text/javascript
+order: 1000

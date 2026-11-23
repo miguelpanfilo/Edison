@@ -1,0 +1,3 @@
+$kind: collection
+description: Se ejecuta después de Catálogo y reservas, en el mismo entorno, y después de cambiar desde el cliente TCP el precio del modelo de la reserva de A.
+order: 3000

@@ -1,0 +1,3 @@
+$kind: collection
+description: "Continúa Webhook pausado después de reactivar la notificación en pagos: el intento se entrega y la reserva pasa a venta. Recibe pausa_reserva_id y pausa_intento_id con --env-var. Ver postman/README.md."
+order: 11000

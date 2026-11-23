@@ -77,7 +77,7 @@ public class ReservationMenu
                 Console.WriteLine("No se encontró una reserva propia con ese ID.");
                 break;
             case StatusCode.OperationNotAllowed:
-                Console.WriteLine("La reserva ya está cancelada, rechazada o fue vendida.");
+                Console.WriteLine("La reserva no se puede cancelar: ya está cancelada, rechazada, vendida o tiene un pago en curso.");
                 break;
             case StatusCode.InvalidData:
                 Console.WriteLine("El servidor rechazó el ID de la reserva.");

@@ -1,5 +1,6 @@
 using Edison.Common.Models;
 using Edison.Common.Protocol;
+using Edison.Server.Events;
 using Edison.Server.Persistence.Interfaces;
 using Edison.Server.Services.Interfaces;
 using Edison.Server.Storage.Interfaces;
@@ -10,11 +11,14 @@ public class VehicleService : IVehicleService
 {
     private readonly IVehicleRepository _vehicleRepository;
     private readonly IImageStorage _imageStorage;
+    private readonly CatalogChangeNotifier _catalogNotifier;
 
-    public VehicleService(IVehicleRepository vehicleRepository, IImageStorage imageStorage)
+    public VehicleService(IVehicleRepository vehicleRepository, IImageStorage imageStorage,
+        CatalogChangeNotifier catalogNotifier)
     {
         _vehicleRepository = vehicleRepository;
         _imageStorage = imageStorage;
+        _catalogNotifier = catalogNotifier;
     }
 
     public async Task<StatusCode> AddAsync(VehicleDto vehicle, string creatorUsername)
@@ -28,7 +32,10 @@ public class VehicleService : IVehicleService
         vehicle.IsActive = true;
 
         if (await _vehicleRepository.TryAddAsync(vehicle))
+        {
+            await _catalogNotifier.NotifyAsync(vehicle.ModelName);
             return StatusCode.Ok;
+        }
 
         VehicleDto? existing = await _vehicleRepository.GetByNameAsync(vehicle.ModelName);
         if (existing == null || existing.IsActive)
@@ -37,9 +44,11 @@ public class VehicleService : IVehicleService
             return StatusCode.OperationNotAllowed;
 
         vehicle.ModelName = existing.ModelName;
-        return await _vehicleRepository.TryReactivateAsync(vehicle)
-            ? StatusCode.Ok
-            : StatusCode.VehicleAlreadyExists;
+        if (!await _vehicleRepository.TryReactivateAsync(vehicle))
+            return StatusCode.VehicleAlreadyExists;
+
+        await _catalogNotifier.NotifyAsync(vehicle.ModelName);
+        return StatusCode.Ok;
     }
 
     public async Task<StatusCode> CanUploadImageAsync(string modelName, string username)
@@ -64,6 +73,7 @@ public class VehicleService : IVehicleService
         {
             previous = v.ImagePath;
             v.ImagePath = imagePath;
+            return true;
         });
         return (updated ? StatusCode.Ok : StatusCode.NotFound, previous);
     }
@@ -76,34 +86,37 @@ public class VehicleService : IVehicleService
             if (v.CreatorUsername != requestingUsername)
             {
                 status = StatusCode.OperationNotAllowed;
-                return;
+                return false;
             }
 
             if (v.Stock - v.ReservedUnits <= 0)
             {
                 status = StatusCode.NoStock;
-                return;
+                return false;
             }
 
             if (newData.Stock <= v.ReservedUnits)
             {
                 status = StatusCode.InvalidData;
-                return;
+                return false;
             }
 
             v.Description = newData.Description;
             v.Price = newData.Price;
             v.PromisedDeliveryDate = newData.PromisedDeliveryDate;
             v.Stock = newData.Stock;
-        }, validateStock: true);
+            return true;
+        }, validateStock: true, publishEvent: true);
 
         if (status != StatusCode.Ok)
             return status;
         if (updated)
+        {
+            await _catalogNotifier.NotifyAsync(modelName);
             return StatusCode.Ok;
+        }
 
-        // A reservation can change stock after the callback validated it.
-        // The SQL condition rejects that write; this read only selects the response.
+        // si entra una reserva despues del callback el UPDATE no pasa, esto es solo para saber que responder
         VehicleDto? current = await _vehicleRepository.GetByNameAsync(modelName);
         if (current == null || !current.IsActive)
             return StatusCode.NotFound;
@@ -148,13 +161,15 @@ public class VehicleService : IVehicleService
         if (vehicle == null || !vehicle.IsActive)
             return StatusCode.NotFound;
 
-        if (vehicle.CreatorUsername != requestingUsername || vehicle.ReservedUnits > 0)
+        if (vehicle.CreatorUsername != requestingUsername)
             return StatusCode.OperationNotAllowed;
 
-        var (removed, removedVehicle) = await _vehicleRepository.TryRemoveAsync(modelName, current => current.CreatorUsername == requestingUsername && current.ReservedUnits == 0);
+        var (removed, removedVehicle) = await _vehicleRepository.TryRemoveAsync(modelName, current => current.CreatorUsername == requestingUsername);
 
         if (!removed)
             return await _vehicleRepository.GetByNameAsync(modelName) == null ? StatusCode.NotFound : StatusCode.OperationNotAllowed;
+
+        await _catalogNotifier.NotifyAsync(modelName);
 
         if (removedVehicle?.ImagePath == null)
             return StatusCode.Ok;

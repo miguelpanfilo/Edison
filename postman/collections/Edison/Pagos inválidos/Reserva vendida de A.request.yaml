@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{principal_url}}/reservations/me"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Responde 200', () => pm.response.to.have.status(200));
+      const reserva = pm.response.json().find(r => r.state === 'Sold');
+      pm.test('A tiene una reserva vendida', () =>
+          pm.expect(reserva, 'Ejecutar antes la carpeta Pago acreditado e idempotencia').to.be.an('object'));
+      if (reserva) pm.environment.set('vendida_reserva_id', reserva.id);
+    language: text/javascript
+order: 4000

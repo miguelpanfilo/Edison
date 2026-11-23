@@ -1,14 +1,14 @@
 # EDISON — Sistema de Reservas de Vehículos Eléctricos
 
-Aplicación cliente-servidor TCP en .NET 8.0 para gestión de modelos de vehículos eléctricos y reservas.
+Sistema de reservas y ventas de vehículos eléctricos en .NET 8.0. Incluye el servidor principal, los servidores de pagos, estadísticas y comprobantes, y los clientes principal (TCP), de pagos y administrativo.
 
 ---
 
 ## Requisitos
 
-- **.NET 8.0 Runtime** instalado en la máquina ([descargar](https://dotnet.microsoft.com/en-us/download/dotnet/8.0))
-- Conexión de red entre el equipo servidor y los clientes (puede ser la misma máquina con `127.0.0.1`)
-- **MySQL 8** para el servidor. Lo más simple es usar el contenedor `mysql` de Docker Compose (ver [Base de datos](#base-de-datos))
+- **Docker Desktop** para levantar toda la solución con Docker Compose (ver [Docker](#docker)). Es la forma recomendada
+- **ASP.NET Core Runtime 8.0** para usar los ejecutables publicados. Ese runtime incluye el .NET Runtime que usan los clientes ([descargar](https://dotnet.microsoft.com/en-us/download/dotnet/8.0))
+- **MySQL 8** y **RabbitMQ 4**. Lo más simple es usar los contenedores `mysql` y `rabbitmq` de Docker Compose, también al usar los ejecutables (ver [Base de datos y RabbitMQ](#base-de-datos-y-rabbitmq))
 
 ---
 
@@ -17,11 +17,14 @@ Aplicación cliente-servidor TCP en .NET 8.0 para gestión de modelos de vehícu
 ```
 publish/
 ├── windows/
-│   ├── Edison.Server/      ← Servidor para Windows (x64)
-│   └── Edison.Client/      ← Cliente para Windows (x64)
-└── mac/
-    ├── Edison.Server/      ← Servidor para macOS (ARM64 / Apple Silicon)
-    └── Edison.Client/      ← Cliente para macOS (ARM64 / Apple Silicon)
+│   ├── Edison.Server/          ← Servidor principal para Windows (x64)
+│   ├── Edison.Client/          ← Cliente principal (TCP) para Windows (x64)
+│   ├── Edison.Payments/        ← Servidor de pagos para Windows (x64)
+│   ├── Edison.PaymentsClient/  ← Cliente de pagos para Windows (x64)
+│   ├── Edison.Statistics/      ← Servidor de estadísticas para Windows (x64)
+│   ├── Edison.AdminClient/     ← Cliente administrativo para Windows (x64)
+│   └── Edison.Receipts/        ← Servidor de comprobantes para Windows (x64)
+└── mac/                        ← Las mismas siete aplicaciones para macOS (ARM64 / Apple Silicon)
 ```
 
 Cada carpeta contiene el ejecutable y todas sus dependencias. Son portables: no hace falta instalar el proyecto, solo copiar la carpeta.
@@ -30,52 +33,67 @@ Cada carpeta contiene el ejecutable y todas sus dependencias. Son portables: no 
 
 ## Ejecutables
 
-| Plataforma | Servidor | Cliente |
+| Aplicación | Windows | macOS |
 |---|---|---|
-| Windows | `Edison.Server.exe` | `Edison.Client.exe` |
-| macOS | `Edison.Server` | `Edison.Client` |
+| Servidor principal | `Edison.Server.exe` | `Edison.Server` |
+| Cliente principal (TCP) | `Edison.Client.exe` | `Edison.Client` |
+| Servidor de pagos | `Edison.Payments.exe` | `Edison.Payments` |
+| Cliente de pagos | `Edison.PaymentsClient.exe` | `Edison.PaymentsClient` |
+| Servidor de estadísticas | `Edison.Statistics.exe` | `Edison.Statistics` |
+| Cliente administrativo | `Edison.AdminClient.exe` | `Edison.AdminClient` |
+| Servidor de comprobantes | `Edison.Receipts.exe` | `Edison.Receipts` |
 
-**Siempre iniciar el servidor antes que el cliente.**
-
-En macOS, la primera vez puede ser necesario dar permiso de ejecución:
-```bash
-chmod +x Edison.Server
-chmod +x Edison.Client
-```
+**Siempre iniciar el servidor principal antes que los demás.** Los pasos están en [Ejecución](#ejecución).
 
 ---
 
 ## Configuración del servidor
 
-La configuración se realiza mediante variables de entorno. Si alguna variable requerida no está definida, o si no se puede conectar a la base de datos, el servidor muestra un mensaje de error y termina.
+La configuración se realiza mediante variables de entorno. Si falta una variable requerida, la clave JWT tiene menos de 32 caracteres o el servidor no puede conectarse a MySQL, el servidor muestra un mensaje de error y termina.
 
 | Variable | Descripción | Valor por defecto |
 |---|---|---|
 | `EDISON_PUERTO` | Puerto TCP en el que escucha el servidor | `5000` |
+| `EDISON_PUERTO_REST` | Puerto HTTP de la API REST y del WebSocket | `5001` |
+| `EDISON_PUERTO_GRPC` | Puerto gRPC del servidor principal | `5002` |
 | `EDISON_CARPETA_IMAGENES` | Carpeta donde se almacenan las imágenes de los modelos | `Imagenes` |
 | `EDISON_CARPETA_COMPROBANTES` | Carpeta donde se guardan los comprobantes de reservas confirmadas | `Comprobantes` |
 | `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS` | Segundos antes de confirmar o rechazar una reserva pendiente | `10` |
-| `EDISON_CARGAR_DATOS` | Si es `true`, precarga usuarios y vehículos de ejemplo al iniciar solo si la base está vacía | `false` |
+| `EDISON_CARGAR_DATOS` | Si es `true`, precarga datos de ejemplo al iniciar con la base vacía | `false` |
 | `DB_HOST` | Host del servidor MySQL | **requerida** |
 | `DB_PORT` | Puerto del servidor MySQL | `3306` |
 | `DB_NAME` | Nombre de la base de datos | **requerida** |
 | `DB_USER` | Usuario de la base de datos | **requerida** |
 | `DB_PASSWORD` | Contraseña del usuario de la base de datos | **requerida** |
+| `RABBITMQ_HOST` | Host de RabbitMQ | `localhost` |
+| `RABBITMQ_PORT` | Puerto AMQP de RabbitMQ | `5672` |
+| `RABBITMQ_USER` | Usuario de RabbitMQ | **requerida** |
+| `RABBITMQ_PASSWORD` | Contraseña del usuario de RabbitMQ | **requerida** |
+| `EDISON_CLAVE_INTERNA` | Clave compartida para autenticar las llamadas internas entre servicios | **requerida** |
+| `EDISON_JWT_CLAVE` | Clave de firma de los tokens JWT, de al menos 32 caracteres | **requerida** |
+| `EDISON_JWT_EMISOR` | Emisor del token (`iss`) | `edison` |
+| `EDISON_JWT_DESTINATARIO` | Destinatario del token (`aud`) | `edison` |
+| `EDISON_JWT_DURACION_MINUTOS` | Tiempo de validez del token en minutos | `60` |
 
-### Credenciales de la base de datos
+La tabla muestra los valores por defecto del código. Docker Compose usa los valores de desarrollo de `server.env.variables`. El servidor principal y el de pagos deben usar la misma clave, emisor y destinatario JWT, y todos los servicios la misma `EDISON_CLAVE_INTERNA`.
 
-El código no contiene credenciales. Las variables de entorno de cada componente se definen en archivos separados:
+### Archivos de configuración y credenciales
 
-| Archivo | Versionado | Contenido |
+El código no contiene credenciales. Cada aplicación tiene un archivo versionado con los valores de desarrollo y admite un archivo local opcional que los sobrescribe:
+
+| Aplicación | Archivo versionado | Archivo local opcional (`.gitignore`) |
 |---|---|---|
-| `server.env.variables` | Sí | Variables del servidor y de MySQL, con valores de desarrollo |
-| `client.env.variables` | Sí | Variables del cliente |
-| `server.env` | No (`.gitignore`) | Opcional: redefine valores de `server.env.variables` |
-| `client.env` | No (`.gitignore`) | Opcional: redefine valores de `client.env.variables` |
+| Servidor principal y MySQL | `server.env.variables` | `server.env` |
+| Cliente principal | `client.env.variables` | `client.env` |
+| Servidor de pagos | `payments.env.variables` | `payments.env` |
+| Cliente de pagos | `payments-client.env.variables` | `payments-client.env` |
+| Servidor de estadísticas | `statistics.env.variables` | `statistics.env` |
+| Cliente administrativo | `admin.env.variables` | `admin.env` |
+| Servidor de comprobantes | `receipts.env.variables` | `receipts.env` |
 
-Con los valores de desarrollo el sistema funciona sin configuración adicional. Para usar otras credenciales, crear `server.env` con las variables a cambiar (por ejemplo `DB_PASSWORD`, `MYSQL_PASSWORD` con el mismo valor, y `MYSQL_ROOT_PASSWORD`). Si se cambian después de crear la base, hay que recrearla con `docker compose down -v`.
+Con los valores de desarrollo el sistema funciona sin configuración adicional. Para cambiar un valor, crear el archivo local con las variables a sobrescribir. Si se cambia la contraseña del usuario de MySQL, `DB_PASSWORD` y `MYSQL_PASSWORD` deben coincidir. Las variables `MYSQL_*` se aplican solo al crear la base por primera vez: si ya existe, hay que recrearla con `docker compose down -v`.
 
-Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edison.Server/Properties/launchSettings.json`, que también está en `.gitignore`:
+Para ejecutar el servidor desde el IDE, las variables se definen en `Edison.Server/Properties/launchSettings.json`, que también está en `.gitignore`:
 
 ```json
 {
@@ -87,7 +105,14 @@ Para ejecutar el servidor desde el IDE, las variables `DB_*` se definen en `Edis
         "DB_PORT": "3307",
         "DB_NAME": "edison",
         "DB_USER": "edison",
-        "DB_PASSWORD": "edison_dev"
+        "DB_PASSWORD": "edison_dev",
+        "RABBITMQ_HOST": "localhost",
+        "RABBITMQ_USER": "edison",
+        "RABBITMQ_PASSWORD": "edison_dev",
+        "EDISON_CLAVE_INTERNA": "edison-clave-interna-dev",
+        "EDISON_JWT_CLAVE": "edison-clave-desarrollo-32bytes!!",
+        "EDISON_JWT_EMISOR": "edison-principal",
+        "EDISON_JWT_DESTINATARIO": "edison-servicios"
       }
     }
   }
@@ -98,15 +123,33 @@ En Rider, la configuración de ejecución debe ser de tipo **.NET Launch Setting
 
 ### Tablas
 
-El script `schema.sql` crea las tablas y los triggers. Docker Compose lo monta en `/docker-entrypoint-initdb.d/` del servicio `mysql`, y MySQL lo ejecuta automáticamente la primera vez que se crea la base (ver [Docker Compose](#docker-compose)). El script crea las tablas dentro de la base indicada en `MYSQL_DATABASE`.
-
-Para actualizar una base existente, seguí el procedimiento de [migraciones](#aplicar-migraciones). Cambiar `schema.sql` o reiniciar el contenedor no actualiza las tablas de un volumen existente. Conservá el volumen para mantener sus datos.
+El script `schema.sql` crea las tablas y los triggers. Docker Compose lo monta en `/docker-entrypoint-initdb.d/` del servicio `mysql`, y MySQL lo ejecuta automáticamente la primera vez que se crea la base (ver [Docker Compose](#docker-compose)).
 
 Para verificar que las tablas existen:
 
 ```bash
 docker compose exec mysql mysql -u edison -p edison -e "SHOW TABLES;"
 ```
+
+### Aplicar migraciones
+
+Una instalación nueva no necesita migraciones: `schema.sql` ya define el esquema actual. Las migraciones de la carpeta `migrations/` solo hacen falta para actualizar una base creada con una versión anterior, conservando sus datos.
+
+1. Detener las aplicaciones que escriben en la base y mantener MySQL encendido.
+2. Hacer un respaldo de la base, por ejemplo con **Server → Data Export** en MySQL Workbench.
+3. Ejecutar en orden numérico cada script pendiente, completo. Si aparece un error, detenerse y revisar la base antes de seguir.
+4. Iniciar las aplicaciones actualizadas.
+
+También se puede ejecutar cada archivo desde el cliente de consola de MySQL:
+
+```text
+mysql -h <host> -P <puerto> -u <usuario> -p <nombre-base>
+mysql> SOURCE /ruta/al/proyecto/migrations/<archivo>.sql;
+```
+
+En Windows, usar `/` en la ruta del archivo, por ejemplo `C:/Git/proyecto/migrations/<archivo>.sql`.
+
+Si se pueden descartar los datos, es más simple recrear la base con `docker compose down -v`.
 
 ### Conexión desde MySQL Workbench
 
@@ -123,44 +166,12 @@ docker compose exec mysql mysql -u edison -p edison -e "SHOW TABLES;"
    | Default Schema | valor de `DB_NAME` |
 
 3. Presionar **Test Connection**. Debe indicar "Successfully made the MySQL connection".
-4. Abrir la conexión. En el panel **Schemas**, dentro de la base → **Tables**, se ven `Historial`, `Reservas`, `Usuarios` y `Vehiculos`.
 
 El puerto es `3307` (el del contenedor). Si en la máquina hay un MySQL instalado localmente, ese usa el `3306` y es un servidor distinto.
 
-### Ejecutar el script manualmente
-
-Para crear las tablas y los triggers manualmente en una base nueva:
-
-```bash
-mysql -u <usuario> -p <nombre-base> < schema.sql
-```
-
-### Aplicar migraciones
-
-Las migraciones son scripts SQL de la carpeta `migrations/` que actualizan una base existente conservando sus datos. Se aplican manualmente, antes de iniciar la aplicación actualizada; no se ejecutan automáticamente al arrancar el servidor o MySQL.
-
-1. Identificar los scripts pendientes según la versión instalada y leer sus instrucciones. Aplicarlos en orden numérico. El proyecto no registra automáticamente qué migraciones se ejecutaron: conservar un registro de los archivos aplicados a cada base.
-2. Detener las aplicaciones que escriben en la base y mantener MySQL encendido.
-3. Hacer un respaldo de la base, por ejemplo con **Server → Data Export** en MySQL Workbench, incluyendo estructura, datos y triggers.
-4. Abrir la conexión en Workbench con un usuario con permisos para realizar los cambios del script. Seleccionar la base correspondiente a `DB_NAME` como esquema predeterminado.
-5. Abrir el archivo SQL de cada migración pendiente y ejecutar el archivo completo. Si aparece un error, detener el procedimiento y revisar el estado de la base antes de continuar: una migración puede haber aplicado cambios parcialmente.
-6. Verificar los cambios de estructura y datos esperados por cada migración, registrar su aplicación e iniciar las aplicaciones actualizadas.
-
-También se puede ejecutar cada archivo desde el cliente de consola de MySQL:
-
-```text
-mysql -h <host> -P <puerto> -u <usuario> -p <nombre-base>
-mysql> SOURCE /ruta/al/proyecto/migrations/<archivo>.sql;
-```
-
-En Windows, usar `/` en la ruta del archivo, por ejemplo `C:/Git/proyecto/migrations/<archivo>.sql`. La ruta debe ser accesible desde el equipo o contenedor donde se ejecuta el cliente MySQL.
-
-Repetir una migración solo si sus instrucciones indican que admite reejecución. Para instalaciones nuevas, `schema.sql` define el esquema actual; las migraciones históricas ya incluidas en ese esquema no necesitan aplicarse.
-
 ### Datos de prueba precargados
 
-Si existe algún registro en `Usuarios`, `Vehiculos`, `Reservas` o `Historial`, se omite
-toda la carga. No se completan datos de prueba faltantes de una carga parcial.
+Si existe algún registro en `Usuarios`, `Vehiculos`, `Reservas` o `Historial`, se omite toda la carga. No se completan datos de prueba faltantes de una carga parcial.
 
 Cuando `EDISON_CARGAR_DATOS=true` y la base está vacía, el servidor inicia con:
 
@@ -171,6 +182,13 @@ Cuando `EDISON_CARGAR_DATOS=true` y la base está vacía, el servidor inicia con
 - BYD Dolphin — $28.000 — Stock: 4
 - Tesla Model 3 — $42.000 — Stock: 3
 - Renault Kwid E-Tech — $23.000 — Stock: 2
+
+**Reservas** (se confirman solas a los `EDISON_TIEMPO_CONFIRMACION_SEGUNDOS`):
+- `demo1`: Tesla Model 3, Renault Kwid E-Tech y BYD Dolphin
+- `demo2`: Tesla Model 3
+- `demo3`: ninguna
+
+Son las reservas que usan los escenarios de la colección Postman (ver [`postman/README.md`](postman/README.md)).
 
 ---
 
@@ -190,56 +208,118 @@ Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP co
 
 Para ejecutar las aplicaciones con Docker, ver [Docker](#docker). Esta sección explica cómo usar los ejecutables de `publish/`.
 
-### Base de datos
+### Base de datos y RabbitMQ
 
-El servidor necesita MySQL y termina con un error si no puede conectarse. Para levantar solo la base de datos con Docker, desde la raíz de la solución:
+El servidor necesita MySQL y RabbitMQ. Para levantar solo esos dos con Docker, desde la raíz de la solución:
 
 ```bash
-docker compose up -d --wait mysql
+docker compose up -d --wait mysql rabbitmq
 ```
 
-La base queda disponible en `127.0.0.1:3307`, con las credenciales de desarrollo de `server.env.variables`. La primera vez crea las tablas y los triggers con `schema.sql`.
+La base queda disponible en `127.0.0.1:3307` y RabbitMQ en `127.0.0.1:5672`, con las credenciales de desarrollo de `server.env.variables`. La primera vez se crean las tablas y los triggers con `schema.sql`.
+
+Si los demás servicios de Compose están en ejecución, detenerlos antes con `docker compose stop server payments statistics receipts`, porque usan los mismos puertos y las mismas colas que los ejecutables.
 
 ### Windows
 
-1. Abrir una terminal de PowerShell en `publish/windows/Edison.Server/`, definir las variables de la base de datos y ejecutar el servidor:
+Cada aplicación se abre en su propia terminal de PowerShell, dentro de su carpeta de `publish/windows`, en este orden:
+
+1. Servidor principal, en `publish/windows/Edison.Server/`:
    ```powershell
    $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_NAME="edison"; $env:DB_USER="edison"; $env:DB_PASSWORD="edison_dev"
+   $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
+   $env:EDISON_CLAVE_INTERNA = "edison-clave-interna-dev"
+   $env:EDISON_JWT_CLAVE = "edison-clave-desarrollo-32bytes!!"
+   $env:EDISON_JWT_EMISOR = "edison-principal"
+   $env:EDISON_JWT_DESTINATARIO = "edison-servicios"
    .\Edison.Server.exe
    ```
-2. Abrir otra terminal en `publish/windows/Edison.Client/` y ejecutar:
+   Para cargar los datos de prueba sobre una base vacía, agregar `$env:EDISON_CARGAR_DATOS="true"` antes de ejecutarlo.
+2. Servidor de pagos, en `publish/windows/Edison.Payments/`:
    ```powershell
-   .\Edison.Client.exe
+   $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_NAME="edison"; $env:DB_USER="edison"; $env:DB_PASSWORD="edison_dev"
+   $env:EDISON_JWT_CLAVE = "edison-clave-desarrollo-32bytes!!"
+   $env:EDISON_JWT_EMISOR = "edison-principal"
+   $env:EDISON_JWT_DESTINATARIO = "edison-servicios"
+   $env:EDISON_CLAVE_INTERNA = "edison-clave-interna-dev"
+   $env:EDISON_PRINCIPAL_GRPC = "http://localhost:5002"
+   $env:EDISON_WEBHOOK_URL = "http://localhost:5001/webhook/acreditacion"
+   .\Edison.Payments.exe
+   ```
+3. Servidor de estadísticas, en `publish/windows/Edison.Statistics/`:
+   ```powershell
+   $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
+   $env:EDISON_CLAVE_INTERNA = "edison-clave-interna-dev"
+   .\Edison.Statistics.exe
+   ```
+   El estado se guarda en `Estadisticas\estadisticas.json`, dentro de la carpeta del ejecutable.
+4. Servidor de comprobantes, en `publish/windows/Edison.Receipts/`:
+   ```powershell
+   $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
+   .\Edison.Receipts.exe
+   ```
+   Los comprobantes se escriben en `Comprobantes\Ventas`, dentro de la carpeta del ejecutable. Para notificar a una plataforma externa, agregar `$env:EDISON_COMPROBANTE_WEBHOOK_URL` con la URL del webhook.
+5. Clientes, cada uno en su carpeta. Por defecto se conectan a `localhost`, así que no necesitan variables:
+   ```powershell
+   .\Edison.Client.exe          # en publish/windows/Edison.Client/
+   .\Edison.PaymentsClient.exe  # en publish/windows/Edison.PaymentsClient/
+   .\Edison.AdminClient.exe     # en publish/windows/Edison.AdminClient/
    ```
 
 ### macOS
 
-1. Abrir una terminal en `publish/mac/Edison.Server/` y ejecutar:
+Los pasos son los mismos que en Windows, cada aplicación en su propia terminal y dentro de su carpeta de `publish/mac`. Se ejecutan con `dotnet <aplicación>.dll`, que funciona aunque macOS bloquee el ejecutable nativo por no estar firmado.
+
+1. Servidor principal, en `publish/mac/Edison.Server/`:
    ```bash
-   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev ./Edison.Server
+   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev \
+   RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev \
+   EDISON_CLAVE_INTERNA='edison-clave-interna-dev' \
+   EDISON_JWT_CLAVE='edison-clave-desarrollo-32bytes!!' \
+   EDISON_JWT_EMISOR=edison-principal EDISON_JWT_DESTINATARIO=edison-servicios \
+   dotnet Edison.Server.dll
    ```
-2. Abrir otra terminal en `publish/mac/Edison.Client/` y ejecutar:
+2. Servidor de pagos, en `publish/mac/Edison.Payments/`:
    ```bash
-   ./Edison.Client
+   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev \
+   EDISON_JWT_CLAVE='edison-clave-desarrollo-32bytes!!' \
+   EDISON_JWT_EMISOR=edison-principal EDISON_JWT_DESTINATARIO=edison-servicios \
+   EDISON_CLAVE_INTERNA='edison-clave-interna-dev' \
+   EDISON_PRINCIPAL_GRPC=http://localhost:5002 \
+   EDISON_WEBHOOK_URL=http://localhost:5001/webhook/acreditacion \
+   dotnet Edison.Payments.dll
+   ```
+3. Servidor de estadísticas, en `publish/mac/Edison.Statistics/`:
+   ```bash
+   RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev \
+   EDISON_CLAVE_INTERNA='edison-clave-interna-dev' \
+   dotnet Edison.Statistics.dll
+   ```
+4. Servidor de comprobantes, en `publish/mac/Edison.Receipts/`:
+   ```bash
+   RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev \
+   dotnet Edison.Receipts.dll
+   ```
+5. Clientes, cada uno en su carpeta:
+   ```bash
+   dotnet Edison.Client.dll          # en publish/mac/Edison.Client/
+   dotnet Edison.PaymentsClient.dll  # en publish/mac/Edison.PaymentsClient/
+   dotnet Edison.AdminClient.dll     # en publish/mac/Edison.AdminClient/
    ```
 
-El resto de las variables (puerto, carpetas, tiempo de confirmación, datos de prueba) son opcionales y usan los valores por defecto de las tablas de configuración. Las carpetas de imágenes y comprobantes se crean en la carpeta desde la que se ejecuta el servidor. El cliente se conecta por defecto a `127.0.0.1:5000`; si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP`.
+El resto de las variables son opcionales y usan los valores por defecto. Las carpetas de imágenes y comprobantes se crean en la carpeta desde la que se ejecuta cada servidor.
 
 ### Cerrar el servidor
 
 Escribir `salir` en la consola del servidor y presionar Enter. El servidor cerrará todas las conexiones activas antes de terminar.
 
-Con Docker, el comando se escribe en la consola abierta con `docker start -ai edison-server` o `docker attach edison-server` (ver [Docker Compose](#docker-compose)).
+Con Docker, el comando se escribe en la consola abierta con `docker attach edison-server` (ver [Docker Compose](#docker-compose)).
 
 ### Comprobantes de reservas
 
 Al confirmarse una reserva se escribe `comprobante-{idReserva}.txt`, con el identificador, usuario, modelo y fecha de confirmación, en `EDISON_CARPETA_COMPROBANTES`. Cancelar una reserva pendiente interrumpe su temporizador y no genera comprobante. Cancelar una reserva que ya fue confirmada conserva el comprobante de esa confirmación.
 
-Al cerrar el servidor se cancelan los temporizadores pendientes y se espera a que terminen las escrituras de comprobantes ya iniciadas. Si falla una escritura, se informa el error en la consola del servidor; la reserva conserva su estado confirmado.
-
-**Limitación conocida:** al reiniciar el servidor, las reservas pendientes permanecen en
-MySQL, pero no se vuelve a programar su procesamiento. No se confirman ni rechazan
-automáticamente y mantienen la unidad ocupada hasta que el usuario las cancela.
+**Limitación conocida:** al reiniciar el servidor, las reservas pendientes permanecen en MySQL, pero no se vuelve a programar su procesamiento. No se confirman ni rechazan automáticamente y mantienen la unidad ocupada hasta que el usuario las cancela.
 
 ---
 
@@ -247,107 +327,139 @@ automáticamente y mantienen la unidad ocupada hasta que el usuario las cancela.
 
 ### Requisitos
 
-- Docker instalado
+- Docker Desktop instalado y en ejecución
 
 ### Docker Compose
 
-El archivo `docker-compose.yml` define tres servicios: `mysql`, `server` y `client`. Las imágenes se compilan a partir del código fuente; la carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
+El archivo `docker-compose.yml` define todos los servicios de la solución. Las imágenes se compilan a partir del código fuente. La carpeta `publish/` no se utiliza en Docker. Desde la raíz de la solución:
 
-1. Levantar la base de datos. El comando termina cuando MySQL está listo para recibir conexiones:
+1. Compilar las imágenes:
    ```bash
-   docker compose up -d --wait mysql
+   docker compose build
    ```
-2. Crear el servidor. Compila la imagen con el código actual:
+2. Levantar los servidores. Compose arranca antes MySQL y RabbitMQ y espera a que estén listos:
    ```bash
-   docker compose up --no-start --build server
+   docker compose up -d server payments statistics receipts
    ```
-3. Iniciar el servidor con su consola:
+3. Comprobar que todo esté en ejecución:
    ```bash
-   docker start -ai edison-server
+   docker compose ps
    ```
-   Muestra la salida desde el arranque y permite escribir `salir` para cerrarlo. Para dejar la consola sin detener el servidor, presionar Ctrl+P y luego Ctrl+Q. Para volver a ella:
+   Tienen que aparecer `server`, `payments`, `statistics`, `receipts`, `mysql` y `rabbitmq`, con `mysql` y `rabbitmq` en estado healthy. Si alguno no arranca, su salida se consulta con `docker compose logs <servicio>`, por ejemplo `docker compose logs server`.
+4. Abrir los clientes, cada uno en su propia terminal:
    ```bash
-   docker attach edison-server
+   docker compose run --rm client            # cliente principal (TCP)
+   docker compose run --rm payments-client   # cliente de pagos
+   docker compose run --rm admin             # cliente administrativo
    ```
-4. En otra terminal, cuando el servidor muestre "Servidor escuchando en puerto 5000", ejecutar un cliente:
-   ```bash
-   docker compose run --rm --build client
-   ```
-   Se pueden abrir varios clientes ejecutando el comando en distintas terminales. Un mismo usuario puede iniciar sesión desde más de un cliente a la vez.
+   Se pueden abrir varios clientes del mismo tipo ejecutando el comando en distintas terminales. `--rm` borra el contenedor al salir.
 
-Como alternativa sin consola, `docker compose up -d mysql server` inicia ambos en segundo plano y la salida del servidor se consulta con `docker compose logs server`.
+Para usar la consola del servidor principal (por ejemplo, para cerrarlo con `salir`):
 
-Para detener todo:
+```bash
+docker attach edison-server
+```
+
+Para dejar la consola sin detener el servidor, presionar Ctrl+P y luego Ctrl+Q.
+
+La interfaz de RabbitMQ queda en http://localhost:15672 (usuario `edison`, contraseña `edison_dev`). En la pestaña **Queues and Streams** se ven las cuatro colas de eventos y sus colas de errores `.dlq`.
+
+Para detener todo conservando los datos:
 
 ```bash
 docker compose down
 ```
 
-Para borrar también los datos de la base:
+Para borrar también los datos de la base, los mensajes pendientes de RabbitMQ y el estado de estadísticas:
 
 ```bash
 docker compose down -v
 ```
 
-| Servicio | Variables | Puerto en el host |
-|---|---|---|
-| `mysql` | `server.env.variables` (+ `server.env`) | `3307` |
-| `server` | `server.env.variables` (+ `server.env`) | `5000` |
-| `client` | `client.env.variables` (+ `client.env`) | — |
+| Servicio | Variables | Puerto en el host | Dirección dentro de Compose |
+|---|---|---|---|
+| `mysql` | `server.env.variables` (+ `server.env`) | `3307` | `mysql:3306` |
+| `rabbitmq` | — | `5672`, `15672` | `rabbitmq:5672` |
+| `server` | `server.env.variables` (+ `server.env`) | `5000` (TCP), `5001` (REST y WebSocket), `5002` (gRPC) | `server:5000`, `server:5001`, `server:5002` |
+| `payments` | `payments.env.variables` (+ `payments.env`) | `5004` (REST) | `payments:5004` |
+| `statistics` | `statistics.env.variables` (+ `statistics.env`) | `5003` (gRPC) | `statistics:5003` |
+| `receipts` | `receipts.env.variables` (+ `receipts.env`) | — | — |
+| `client` | `client.env.variables` (+ `client.env`) | — | — |
+| `payments-client` | `payments-client.env.variables` (+ `payments-client.env`) | — | — |
+| `admin` | `admin.env.variables` (+ `admin.env`) | — | — |
+
+Los clientes ejecutados con `docker compose run` usan las direcciones internas. Postman y los ejecutables, que corren fuera de Docker, usan los puertos del host.
 
 ### Configuración local y datos de prueba
 
-Los archivos `server.env` y `client.env` redefinen valores sin modificar los archivos versionados (ver [Credenciales de la base de datos](#credenciales-de-la-base-de-datos)). Sus valores tienen prioridad sobre los de `.env.variables`.
+Los archivos locales (`server.env`, `payments.env`, etc.) redefinen valores sin modificar los archivos versionados (ver [Archivos de configuración y credenciales](#archivos-de-configuración-y-credenciales)).
 
-Por ejemplo, para iniciar el servidor con datos de prueba y con más tiempo para cancelar una reserva pendiente antes de que se resuelva, `server.env` contiene:
+Por ejemplo, para iniciar el servidor con datos de prueba, crear `server.env` antes de levantar la solución por primera vez:
 
 ```
 EDISON_CARGAR_DATOS=true
-EDISON_TIEMPO_CONFIRMACION_SEGUNDOS=30
 ```
 
-Los cambios del servidor se aplican al recrear su contenedor:
+Los cambios de un servidor se aplican al recrear su contenedor, por ejemplo:
 
 ```bash
-docker compose up --no-start --force-recreate server
-docker start -ai edison-server
+docker compose up -d --force-recreate server
 ```
 
-Los cambios de `client.env` se aplican en el próximo `docker compose run`.
+Los cambios de los clientes se aplican en el próximo `docker compose run`.
 
-Para cambiar el puerto, definir el mismo valor en `EDISON_PUERTO` (en `server.env`) y en `EDISON_SERVIDOR_PUERTO` (en `client.env`). Los clientes ejecutados con Docker Compose se conectan por la red interna y no requieren otro cambio; para conectarse desde fuera de Docker, modificar además la línea `ports` del servicio `server` en `docker-compose.yml`.
+### Varias instancias del servidor de comprobantes
 
-### Acceso a imágenes y comprobantes desde el host
+Todas las instancias de `receipts` consumen la misma cola (`comprobantes.ventas`) y RabbitMQ entrega cada venta a una sola. Con la solución en ejecución:
 
-El servidor guarda los archivos en carpetas del host montadas como volúmenes en `docker-compose.yml`. Las rutas dentro del contenedor se configuran con `EDISON_CARPETA_IMAGENES` y `EDISON_CARPETA_COMPROBANTES` en `server.env.variables`:
+```bash
+docker compose up -d --scale receipts=2 receipts
+docker compose ps receipts
+docker compose logs -f receipts
+```
 
-| Carpeta en el host | Carpeta en el contenedor | Contenido |
+Cada línea del log empieza con el identificador de la instancia. Para que el reparto se note, crear `receipts.env` con una demora y volver a ejecutar el comando de escalado:
+
+```
+EDISON_DEMORA_COMPROBANTE_SEGUNDOS=3
+```
+
+Para volver a una sola instancia:
+
+```bash
+docker compose up -d --scale receipts=1 receipts
+```
+
+### Acceso a los archivos desde el host
+
+Los servidores y el cliente principal guardan sus archivos en carpetas del host montadas en `docker-compose.yml`. Todas están en `.gitignore` y Docker las crea si no existen.
+
+| Carpeta en el host | Servicio | Contenido |
 |---|---|---|
-| `./Imagenes` | `/app/imagenes` | Imágenes de los modelos |
-| `./Comprobantes` | `/app/comprobantes` | Comprobantes de reservas confirmadas |
+| `./Imagenes` | `server` | Imágenes de los modelos |
+| `./Comprobantes` | `server` | Comprobantes de reservas confirmadas |
+| `./Comprobantes/Ventas` | `receipts` | Comprobantes de venta (`venta-{saleId}.txt`) |
+| `./imgs` (solo lectura) | `client` | Imágenes para subir al dar de alta o modificar un modelo |
+| `./Descargas` | `client` | Imágenes descargadas desde el cliente |
 
-Docker crea las carpetas al levantar el servidor si no existen. Ambas están en `.gitignore`.
+Para subir una imagen desde el cliente principal, copiarla a `./imgs` e ingresar la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, presionar Enter: la imagen se guarda en `./Descargas`.
 
-El contenedor del servidor usa la zona horaria de Uruguay (`TZ=America/Montevideo`), para que las fechas de los comprobantes y del historial coincidan con la hora local.
+El estado del servidor de estadísticas no está en una carpeta del host sino en el volumen `statistics-data`, igual que los datos de MySQL (`mysql-data`) y RabbitMQ (`rabbitmq-data`).
 
-El cliente también monta carpetas del host:
+### Colección de Postman
 
-| Carpeta en el host | Carpeta en el contenedor | Uso |
-|---|---|---|
-| `./imgs` | `/app/imgs` (solo lectura) | Imágenes para subir al dar de alta o modificar un modelo |
-| `./Descargas` | `/app/descargas` | Imágenes descargadas desde el cliente |
-
-Para subir una imagen, copiala a `./imgs` y en el cliente ingresá la ruta `/app/imgs/nombre.jpg`. Para descargar, cuando el cliente pida la carpeta de destino, presioná Enter: la imagen se guarda en `/app/descargas` (`EDISON_CARPETA_DESCARGAS`). Ambas carpetas están en `.gitignore`.
+La colección y el entorno **Edison - local** están en `postman/`. Los pasos para usarla están en [`postman/README.md`](postman/README.md) y la prueba del WebSocket en [`postman/websocket.md`](postman/websocket.md).
 
 ### Construir las imágenes por separado
 
 ```bash
 docker build -t edison-server -f Edison.Server/Dockerfile .
 docker build -t edison-client -f Edison.Client/Dockerfile .
+docker build -t edison-payments -f Edison.Payments/Dockerfile .
+docker build -t edison-payments-client -f Edison.PaymentsClient/Dockerfile .
+docker build -t edison-statistics -f Edison.Statistics/Dockerfile .
+docker build -t edison-admin -f Edison.AdminClient/Dockerfile .
+docker build -t edison-receipts -f Edison.Receipts/Dockerfile .
 ```
 
-Para ejecutar el servidor sin Docker Compose, MySQL tiene que estar levantado (`docker compose up -d mysql`) y el contenedor debe unirse a su red. La red se llama `<carpeta>_default`, según el nombre de la carpeta de la solución; se puede consultar con `docker network ls`:
-
-```powershell
-docker run -it --env-file server.env.variables --network 230353_329136_338885_default -v "${PWD}/Imagenes:/app/imagenes" -v "${PWD}/Comprobantes:/app/comprobantes" -p 5000:5000 edison-server
-```
+Todas usan la raíz de la solución como contexto, para incluir los proyectos compartidos y los `.proto` de `protos/`.

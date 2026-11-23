@@ -1,5 +1,7 @@
+using Edison.Common.Events;
 using Edison.Common.Models;
 using Edison.Common.Protocol;
+using Edison.Server.Events;
 using Edison.Server.Persistence.Interfaces;
 using MySqlConnector;
 
@@ -8,10 +10,12 @@ namespace Edison.Server.Persistence;
 public class SaleRepository : ISaleRepository
 {
     private readonly DatabaseConnection _db;
+    private readonly IOutboxRepository _outbox;
 
-    public SaleRepository(DatabaseConnection db)
+    public SaleRepository(DatabaseConnection db, IOutboxRepository outbox)
     {
         _db = db;
+        _outbox = outbox;
     }
 
     public async Task<(StatusCode Status, SaleDto? Sale)> TryRegisterAsync(
@@ -20,7 +24,7 @@ public class SaleRepository : ISaleRepository
         await using MySqlConnection conn = await _db.OpenAsync();
         await using MySqlTransaction tx = await conn.BeginTransactionAsync();
 
-        ReservationDto? reservation = await ReadReservationForUpdateAsync(conn, tx, reservationId);
+        (ReservationDto? reservation, long version) = await ReadReservationForUpdateAsync(conn, tx, reservationId);
 
         if (reservation == null)
             return (StatusCode.NotFound, null);
@@ -40,7 +44,9 @@ public class SaleRepository : ISaleRepository
         if (reservation.ReservedPrice != amount)
             return (StatusCode.Conflict, null);
 
-        string vehicleDescription = await ReadVehicleDescriptionAsync(conn, tx, reservation.VehicleModelName);
+        string? vehicleDescription = await ReadVehicleDescriptionAsync(conn, tx, reservation.VehicleModelName);
+        if (vehicleDescription == null)
+            return (StatusCode.NotFound, null);
 
         var sale = new SaleDto
         {
@@ -67,23 +73,25 @@ public class SaleRepository : ISaleRepository
         if (rows != 1)
             return (StatusCode.OperationNotAllowed, null);
 
+        await InsertPurchaseActivityAsync(conn, tx, sale);
+        await _outbox.AddAsync(conn, tx, EventExchanges.Sales, EventFactory.Sale(sale, version + 1));
         await tx.CommitAsync();
         return (StatusCode.Ok, sale);
     }
 
-    private static async Task<ReservationDto?> ReadReservationForUpdateAsync(
+    private static async Task<(ReservationDto? Reservation, long Version)> ReadReservationForUpdateAsync(
         MySqlConnection conn, MySqlTransaction tx, Guid reservationId)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText =
-            "SELECT Id, VehicleModelName, RequestingUsername, State, ReservedPrice " +
+            "SELECT Id, VehicleModelName, RequestingUsername, State, ReservedPrice, Version " +
             "FROM Reservas WHERE Id = @id FOR UPDATE";
         cmd.Parameters.AddWithValue("@id", reservationId.ToString());
         await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
-            return null;
-        return new ReservationDto
+            return (null, 0);
+        var reservation = new ReservationDto
         {
             Id = reader.GetGuid("Id"),
             VehicleModelName = reader.GetString("VehicleModelName"),
@@ -93,6 +101,7 @@ public class SaleRepository : ISaleRepository
                 ? null
                 : reader.GetInt32("ReservedPrice")
         };
+        return (reservation, reader.GetInt64("Version"));
     }
 
     private static async Task<SaleDto?> ReadSaleByReservationAsync(
@@ -120,14 +129,14 @@ public class SaleRepository : ISaleRepository
         };
     }
 
-    private static async Task<string> ReadVehicleDescriptionAsync(
+    private static async Task<string?> ReadVehicleDescriptionAsync(
         MySqlConnection conn, MySqlTransaction tx, string modelName)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT Description FROM Vehiculos WHERE ModelName = @modelName";
         cmd.Parameters.AddWithValue("@modelName", modelName);
-        return (string?)await cmd.ExecuteScalarAsync() ?? string.Empty;
+        return (string?)await cmd.ExecuteScalarAsync();
     }
 
     private static async Task InsertSaleAsync(MySqlConnection conn, MySqlTransaction tx, SaleDto sale)
@@ -148,13 +157,26 @@ public class SaleRepository : ISaleRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
+    private static async Task InsertPurchaseActivityAsync(MySqlConnection conn, MySqlTransaction tx, SaleDto sale)
+    {
+        await using MySqlCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "INSERT INTO Historial (Username, ActivityType, Timestamp, Detail) " +
+            "VALUES (@username, 'Purchase', @timestamp, @detail)";
+        cmd.Parameters.AddWithValue("@username", sale.BuyerUsername);
+        cmd.Parameters.AddWithValue("@timestamp", sale.SoldAt);
+        cmd.Parameters.AddWithValue("@detail", sale.VehicleModelName);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     private static async Task<int> UpdateReservationStateAsync(
         MySqlConnection conn, MySqlTransaction tx, Guid reservationId, DateTime soldAt)
     {
         await using MySqlCommand cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText =
-            "UPDATE Reservas SET State = @sold, LastUpdateDate = @now " +
+            "UPDATE Reservas SET State = @sold, LastUpdateDate = @now, Version = Version + 1 " +
             "WHERE Id = @id AND State = @confirmed";
         cmd.Parameters.AddWithValue("@id", reservationId.ToString());
         cmd.Parameters.AddWithValue("@sold", (int)ReservationState.Sold);

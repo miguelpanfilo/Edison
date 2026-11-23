@@ -1,0 +1,1 @@
+ALTER TABLE PaymentAttempts ADD COLUMN ChosenOutcome TINYINT NULL;
