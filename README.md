@@ -6,7 +6,7 @@ Aplicación cliente-servidor TCP en .NET 8.0 para gestión de modelos de vehícu
 
 ## Requisitos
 
-- **SDK de .NET 8.0** para ejecutar el servidor desde el código fuente, o **Runtime de .NET 8.0** para usar los ejecutables publicados ([descargar](https://dotnet.microsoft.com/en-us/download/dotnet/8.0))
+- **SDK de .NET 8.0** para ejecutar desde el código fuente, o **ASP.NET Core Runtime 8.0** para usar los ejecutables publicados. Ese runtime incluye el .NET Runtime que usan los clientes ([descargar](https://dotnet.microsoft.com/en-us/download/dotnet/8.0))
 - Conexión de red entre el equipo servidor y los clientes (puede ser la misma máquina con `127.0.0.1`)
 - **MySQL 8** para el servidor. Lo más simple es usar el contenedor `mysql` de Docker Compose (ver [Base de datos y RabbitMQ](#base-de-datos-y-rabbitmq))
 - **RabbitMQ 4** para publicar los eventos del servidor. Lo más simple es usar el contenedor `rabbitmq` de Docker Compose (ver [RabbitMQ](#rabbitmq))
@@ -18,11 +18,21 @@ Aplicación cliente-servidor TCP en .NET 8.0 para gestión de modelos de vehícu
 ```
 publish/
 ├── windows/
-│   ├── Edison.Server/      ← Servidor para Windows (x64)
-│   └── Edison.Client/      ← Cliente para Windows (x64)
-└── mac/
-    ├── Edison.Server/      ← Servidor para macOS (ARM64 / Apple Silicon)
-    └── Edison.Client/      ← Cliente para macOS (ARM64 / Apple Silicon)
+│   ├── Edison.Server/          ← Servidor principal para Windows (x64)
+│   ├── Edison.Client/          ← Cliente principal (TCP) para Windows (x64)
+│   ├── Edison.Payments/        ← Servidor de pagos para Windows (x64)
+│   ├── Edison.PaymentsClient/  ← Cliente de pagos para Windows (x64)
+│   ├── Edison.Statistics/      ← Servidor de estadísticas para Windows (x64)
+│   ├── Edison.AdminClient/     ← Cliente administrativo para Windows (x64)
+│   └── Edison.Receipts/        ← Servidor de comprobantes para Windows (x64)
+└── mac/                        ← Las mismas siete aplicaciones para macOS (ARM64 / Apple Silicon)
+    ├── Edison.Server/
+    ├── Edison.Client/
+    ├── Edison.Payments/
+    ├── Edison.PaymentsClient/
+    ├── Edison.Statistics/
+    ├── Edison.AdminClient/
+    └── Edison.Receipts/
 ```
 
 Cada carpeta contiene el ejecutable y todas sus dependencias. Son portables: no hace falta instalar el proyecto, solo copiar la carpeta.
@@ -31,18 +41,17 @@ Cada carpeta contiene el ejecutable y todas sus dependencias. Son portables: no 
 
 ## Ejecutables
 
-| Plataforma | Servidor | Cliente |
+| Aplicación | Windows | macOS |
 |---|---|---|
-| Windows | `Edison.Server.exe` | `Edison.Client.exe` |
-| macOS | `Edison.Server` | `Edison.Client` |
+| Servidor principal | `Edison.Server.exe` | `Edison.Server` |
+| Cliente principal (TCP) | `Edison.Client.exe` | `Edison.Client` |
+| Servidor de pagos | `Edison.Payments.exe` | `Edison.Payments` |
+| Cliente de pagos | `Edison.PaymentsClient.exe` | `Edison.PaymentsClient` |
+| Servidor de estadísticas | `Edison.Statistics.exe` | `Edison.Statistics` |
+| Cliente administrativo | `Edison.AdminClient.exe` | `Edison.AdminClient` |
+| Servidor de comprobantes | `Edison.Receipts.exe` | `Edison.Receipts` |
 
-**Siempre iniciar el servidor antes que el cliente.**
-
-En macOS, la primera vez puede ser necesario dar permiso de ejecución:
-```bash
-chmod +x Edison.Server
-chmod +x Edison.Client
-```
+**Siempre iniciar el servidor principal antes que los demás.** Los pasos para ejecutarlos están en [Ejecución](#ejecución), para [Windows](#windows) y para [macOS](#macos).
 
 ---
 
@@ -223,7 +232,7 @@ Si el servidor corre en otra máquina, definir `EDISON_SERVIDOR_IP` con la IP co
 
 ## Ejecución
 
-Para ejecutar las aplicaciones con Docker, ver [Docker](#docker). Estos pasos ejecutan el servidor desde el código fuente y usan el cliente de `publish/`.
+Para ejecutar las aplicaciones con Docker, ver [Docker](#docker). Estos pasos usan los ejecutables de `publish/windows` o de `publish/mac`.
 
 ### Base de datos y RabbitMQ
 
@@ -237,7 +246,9 @@ La base queda disponible en `127.0.0.1:3307` y RabbitMQ en `127.0.0.1:5672`, con
 
 ### Windows
 
-1. Abrí PowerShell en la raíz del repositorio, definí las variables y ejecutá el servidor:
+Cada aplicación se abre en su propia terminal de PowerShell, dentro de su carpeta de `publish/windows`, y se configura con variables de entorno. Los valores son los de desarrollo del repositorio, con `localhost` en lugar de los nombres de servicio de Docker Compose. Si los servicios de Compose están en ejecución, detenerlos antes con `docker compose stop server payments statistics receipts`, porque usan los mismos puertos y las mismas colas.
+
+1. Servidor principal, en `publish/windows/Edison.Server/`:
    ```powershell
    $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_NAME="edison"; $env:DB_USER="edison"; $env:DB_PASSWORD="edison_dev"
    $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
@@ -245,27 +256,81 @@ La base queda disponible en `127.0.0.1:3307` y RabbitMQ en `127.0.0.1:5672`, con
    $env:EDISON_JWT_CLAVE = "edison-clave-desarrollo-32bytes!!"
    $env:EDISON_JWT_EMISOR = "edison-principal"
    $env:EDISON_JWT_DESTINATARIO = "edison-servicios"
-   dotnet run --project Edison.Server --no-launch-profile
+   .\Edison.Server.exe
    ```
-2. Abrir otra terminal en `publish/windows/Edison.Client/` y ejecutar:
+   Para cargar los datos de prueba sobre una base vacía, agregar `$env:EDISON_CARGAR_DATOS="true"` antes de ejecutarlo.
+2. Servidor de pagos, en `publish/windows/Edison.Payments/`:
    ```powershell
-   .\Edison.Client.exe
+   $env:DB_HOST="127.0.0.1"; $env:DB_PORT="3307"; $env:DB_NAME="edison"; $env:DB_USER="edison"; $env:DB_PASSWORD="edison_dev"
+   $env:EDISON_JWT_CLAVE = "edison-clave-desarrollo-32bytes!!"
+   $env:EDISON_JWT_EMISOR = "edison-principal"
+   $env:EDISON_JWT_DESTINATARIO = "edison-servicios"
+   $env:EDISON_CLAVE_INTERNA = "edison-clave-interna-dev"
+   $env:EDISON_PRINCIPAL_GRPC = "http://localhost:5002"
+   $env:EDISON_WEBHOOK_URL = "http://localhost:5001/webhook/acreditacion"
+   .\Edison.Payments.exe
    ```
+3. Servidor de estadísticas, en `publish/windows/Edison.Statistics/`:
+   ```powershell
+   $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
+   $env:EDISON_CLAVE_INTERNA = "edison-clave-interna-dev"
+   .\Edison.Statistics.exe
+   ```
+   El estado se guarda en `Estadisticas\estadisticas.json`, dentro de la carpeta del ejecutable.
+4. Servidor de comprobantes, en `publish/windows/Edison.Receipts/`:
+   ```powershell
+   $env:RABBITMQ_USER="edison"; $env:RABBITMQ_PASSWORD="edison_dev"
+   .\Edison.Receipts.exe
+   ```
+   Los comprobantes se escriben en `Comprobantes\Ventas`, dentro de la carpeta del ejecutable. Para notificar a una plataforma externa, agregar `$env:EDISON_COMPROBANTE_WEBHOOK_URL` con la URL del webhook.
+5. Clientes, cada uno en su carpeta. Por defecto se conectan a `localhost`, así que no necesitan variables:
+   ```powershell
+   .\Edison.Client.exe          # en publish/windows/Edison.Client/
+   .\Edison.PaymentsClient.exe  # en publish/windows/Edison.PaymentsClient/
+   .\Edison.AdminClient.exe     # en publish/windows/Edison.AdminClient/
+   ```
+
+El principal y pagos tienen que compartir `EDISON_JWT_CLAVE`, `EDISON_JWT_EMISOR` y `EDISON_JWT_DESTINATARIO`, y todos los servicios la misma `EDISON_CLAVE_INTERNA`. Las demás variables son opcionales y se describen en la sección de configuración de cada aplicación.
 
 ### macOS
 
-1. Abrí una terminal en la raíz del repositorio y ejecutá:
+Los pasos son los mismos que en Windows, cada aplicación en su propia terminal y dentro de su carpeta de `publish/mac`. Se ejecutan con `dotnet <aplicación>.dll`, que funciona aunque macOS bloquee el ejecutable nativo por no estar firmado.
+
+1. Servidor principal, en `publish/mac/Edison.Server/`:
    ```bash
    DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev \
    RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev \
    EDISON_CLAVE_INTERNA='edison-clave-interna-dev' \
    EDISON_JWT_CLAVE='edison-clave-desarrollo-32bytes!!' \
    EDISON_JWT_EMISOR=edison-principal EDISON_JWT_DESTINATARIO=edison-servicios \
-   dotnet run --project Edison.Server --no-launch-profile
+   dotnet Edison.Server.dll
    ```
-2. Abrir otra terminal en `publish/mac/Edison.Client/` y ejecutar:
+2. Servidor de pagos, en `publish/mac/Edison.Payments/`:
    ```bash
-   ./Edison.Client
+   DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=edison DB_USER=edison DB_PASSWORD=edison_dev \
+   EDISON_JWT_CLAVE='edison-clave-desarrollo-32bytes!!' \
+   EDISON_JWT_EMISOR=edison-principal EDISON_JWT_DESTINATARIO=edison-servicios \
+   EDISON_CLAVE_INTERNA='edison-clave-interna-dev' \
+   EDISON_PRINCIPAL_GRPC=http://localhost:5002 \
+   EDISON_WEBHOOK_URL=http://localhost:5001/webhook/acreditacion \
+   dotnet Edison.Payments.dll
+   ```
+3. Servidor de estadísticas, en `publish/mac/Edison.Statistics/`:
+   ```bash
+   RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev \
+   EDISON_CLAVE_INTERNA='edison-clave-interna-dev' \
+   dotnet Edison.Statistics.dll
+   ```
+4. Servidor de comprobantes, en `publish/mac/Edison.Receipts/`:
+   ```bash
+   RABBITMQ_USER=edison RABBITMQ_PASSWORD=edison_dev \
+   dotnet Edison.Receipts.dll
+   ```
+5. Clientes, cada uno en su carpeta:
+   ```bash
+   dotnet Edison.Client.dll          # en publish/mac/Edison.Client/
+   dotnet Edison.PaymentsClient.dll  # en publish/mac/Edison.PaymentsClient/
+   dotnet Edison.AdminClient.dll     # en publish/mac/Edison.AdminClient/
    ```
 
 Desde la misma máquina, la API REST está disponible en `http://localhost:5001`.
