@@ -1,4 +1,4 @@
-# EDISON — Distributed Electric Vehicle Reservation System
+# EDISON - Distributed Electric Vehicle Reservation System
 
 [![Build](https://github.com/miguelpanfilo/Edison/actions/workflows/build.yml/badge.svg)](https://github.com/miguelpanfilo/Edison/actions/workflows/build.yml)
 
