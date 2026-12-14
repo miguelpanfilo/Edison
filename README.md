@@ -6,7 +6,7 @@
 
 Distributed system for **reserving and selling electric vehicles**: a model catalog with images, reservations that confirm automatically, payments, sale receipts and live statistics. It is made of seven applications that communicate over **TCP sockets with a custom protocol, REST, gRPC, WebSocket, webhooks and RabbitMQ**.
 
-> Course project for **Networks Programming** (*Programación de Redes*) — Universidad ORT Uruguay (B.S. in Information Systems).
+> Course project for **Networks Programming** (*Programación de Redes*) - Universidad ORT Uruguay (B.S. in Information Systems).
 > Developed as a team by **Miguel Panfilo**, [@facundoguti](https://github.com/facundoguti) and Esteban Moroy
 
 ---
